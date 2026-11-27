@@ -5,7 +5,7 @@ import axiosClient from "../api/axiosClient.js";
 const SwaggerDocView = () => {
   const configuredApiRoot = axiosClient.defaults.baseURL.replace(/\/api\/?$/, "");
   const backendUrl = `${configuredApiRoot}/api-docs`;
-  const productionUrl = "https://www.explorebundelkhand.com/api-docs";
+  const productionUrl = "https://api.explorebundelkhand.com/api-docs";
 
   return (
     <div className="flex flex-col h-[80vh]">

@@ -12,7 +12,7 @@ const resolveBaseUrl = () => {
   ) {
     return "http://localhost:5000/api";
   }
-  return "https://www.explorebundelkhand.com/api";
+  return "https://api.explorebundelkhand.com/api";
 };
 
 /* ─── GLOBAL UPLOAD PROGRESS LISTENER SYSTEM ───────────────────── */
@@ -134,4 +134,4 @@ axiosClient.interceptors.response.use(
   }
 );
 
-export default axiosClient;
+export default axiosClient;
