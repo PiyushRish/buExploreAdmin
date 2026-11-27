@@ -3,7 +3,7 @@ import { ExternalLink, FileCode } from "lucide-react";
 
 const SwaggerDocView = () => {
   const backendUrl = "http://localhost:5500/api-docs";
-  const productionUrl = "https://buexplorebackend.onrender.com/api-docs";
+  const productionUrl = "https://api.explorebundelkhand.com/api-docs";
 
   return (
     <div className="flex flex-col h-[80vh]">
