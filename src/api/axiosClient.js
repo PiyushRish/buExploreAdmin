@@ -133,7 +133,7 @@ axiosClient.interceptors.response.use(
       ? "The browser could not reach the backend API. Check the API URL, network, and the failed request's CORS/response headers in DevTools."
       : error.message || "An unexpected API error occurred.");
     error.userMessage = message;
-    toast.error(message);
+    if (!error.config?.skipErrorToast) toast.error(message);
     return Promise.reject(error);
   }
 );

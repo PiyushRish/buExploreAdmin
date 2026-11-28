@@ -1,6 +1,22 @@
 import axios from "axios";
 import axiosClient, { notifyUploadProgress } from "../api/axiosClient.js";
 
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const retryBackendRequest = async (request, onRetry, maxAttempts = 4) => {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await request();
+    } catch (error) {
+      const status = error.response?.status;
+      const canRetry = !status || status >= 500;
+      if (!canRetry || attempt >= maxAttempts - 1) throw error;
+      onRetry?.(attempt + 1, error);
+      await sleep(Math.min(1000 * (2 ** attempt), 8000));
+    }
+  }
+};
+
 /**
  * Upload a single file directly to Cloudflare R2 using a short-lived presigned PUT URL.
  * Bypasses the backend server completely (0 bytes through Node/Workers).
@@ -16,12 +32,15 @@ export const uploadFileDirectToR2 = async (file, category, mediaType = "image") 
   // 1. Request short-lived presigned URL from backend
   let presignRes;
   try {
-    presignRes = await axiosClient.post("/media/r2/presign", {
-      fileName: file.name,
-      contentType: file.type || (mediaType === "video" ? "video/mp4" : "image/jpeg"),
-      mediaType,
-      category,
-    });
+    presignRes = await retryBackendRequest(
+      () => axiosClient.post("/media/r2/presign", {
+        fileName: file.name,
+        contentType: file.type || (mediaType === "video" ? "video/mp4" : "image/jpeg"),
+        mediaType,
+        category,
+      }, { skipErrorToast: true }),
+      (attempt) => notifyUploadProgress({ active: true, status: `Backend temporarily unavailable. Retrying upload setup (${attempt}/3)...` })
+    );
   } catch (error) {
     throw new Error(`Backend could not start the R2 upload: ${error.userMessage || error.response?.data?.message || error.message}`);
   }
@@ -73,11 +92,14 @@ export const uploadFileDirectToR2 = async (file, category, mediaType = "image") 
   if (mediaType === "video") {
     let queuedRes;
     try {
-      queuedRes = await axiosClient.post("/media/r2/complete-async", {
-        key,
-        mediaType,
-        category,
-      }, { timeout: 30000 });
+      queuedRes = await retryBackendRequest(
+        () => axiosClient.post("/media/r2/complete-async", {
+          key,
+          mediaType,
+          category,
+        }, { timeout: 30000, skipErrorToast: true }),
+        (attempt) => notifyUploadProgress({ active: true, percent: 100, status: `R2 upload is complete. Retrying backend processing request (${attempt}/3)...` })
+      );
     } catch (error) {
       throw new Error(`R2 received the video, but the backend could not queue processing: ${error.userMessage || error.response?.data?.message || error.message}`);
     }
@@ -117,7 +139,10 @@ export const uploadFileDirectToR2 = async (file, category, mediaType = "image") 
       await new Promise((resolve) => setTimeout(resolve, 5000));
       let statusRes;
       try {
-        statusRes = await axiosClient.get(`/media/r2/jobs/${job.id}`, { timeout: 30000 });
+        statusRes = await retryBackendRequest(
+          () => axiosClient.get(`/media/r2/jobs/${job.id}`, { timeout: 30000, skipErrorToast: true }),
+          (attempt) => notifyUploadProgress({ active: true, percent: 100, status: `Checking video processing status (${attempt}/3)...` })
+        );
       } catch (error) {
         throw new Error(`The video is processing, but the status request failed: ${error.userMessage || error.response?.data?.message || error.message}`);
       }
@@ -132,11 +157,14 @@ export const uploadFileDirectToR2 = async (file, category, mediaType = "image") 
 
   let completeRes;
   try {
-    completeRes = await axiosClient.post("/media/r2/complete", {
-      key,
-      mediaType,
-      category,
-    }, { timeout: 30000 });
+    completeRes = await retryBackendRequest(
+      () => axiosClient.post("/media/r2/complete", {
+        key,
+        mediaType,
+        category,
+      }, { timeout: 30000, skipErrorToast: true }),
+      (attempt) => notifyUploadProgress({ active: true, percent: 100, status: `Image upload is complete. Retrying backend verification (${attempt}/3)...` })
+    );
   } catch (error) {
     throw new Error(`R2 upload finished, but the backend could not verify the image: ${error.userMessage || error.response?.data?.message || error.message}`);
   }

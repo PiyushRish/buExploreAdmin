@@ -2,7 +2,7 @@ import axiosClient from "./axiosClient";
 
 // 1. Fetch All Ads (Admin Dashboard View)
 export const getAds = async () => {
-  const res = await axiosClient.get("/advertisment/all");
+  const res = await axiosClient.get("/advertisment/all", { skipErrorToast: true });
   return res.data;
 };
 
@@ -32,7 +32,7 @@ export const createCampaign = async (campaignData) => {
 
 // 5. Get Campaigns
 export const getCampaigns = async () => {
-  const res = await axiosClient.get("/advertisment/campaign");
+  const res = await axiosClient.get("/advertisment/campaign", { skipErrorToast: true });
   return res.data;
 };
 

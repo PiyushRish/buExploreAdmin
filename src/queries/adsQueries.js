@@ -1,10 +1,20 @@
 import { useQuery } from "@tanstack/react-query";
 import { getAds, getAdsByPlacement, getAdStats, getCampaigns } from "../api/ads.api.js";
 
+const retryAdsRequest = (failureCount, error) => {
+  const status = error?.response?.status;
+  if (status && status < 500) return false;
+  return failureCount < 5;
+};
+
+const retryDelay = (attempt) => Math.min(1000 * (2 ** attempt), 10000);
+
 export const useCampaignsQuery = () => {
   return useQuery({
     queryKey: ["campaigns"],
     queryFn: getCampaigns,
+    retry: retryAdsRequest,
+    retryDelay,
   });
 };
 
@@ -12,6 +22,8 @@ export const useAdsQuery = () => {
   return useQuery({
     queryKey: ["ads"],
     queryFn: getAds,
+    retry: retryAdsRequest,
+    retryDelay,
   });
 };
 
