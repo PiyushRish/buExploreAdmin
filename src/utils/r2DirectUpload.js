@@ -14,37 +14,53 @@ export const uploadFileDirectToR2 = async (file, category, mediaType = "image") 
   if (!file) return null;
 
   // 1. Request short-lived presigned URL from backend
-  const presignRes = await axiosClient.post("/media/r2/presign", {
-    fileName: file.name,
-    contentType: file.type || (mediaType === "video" ? "video/mp4" : "image/jpeg"),
-    mediaType,
-    category,
-  });
+  let presignRes;
+  try {
+    presignRes = await axiosClient.post("/media/r2/presign", {
+      fileName: file.name,
+      contentType: file.type || (mediaType === "video" ? "video/mp4" : "image/jpeg"),
+      mediaType,
+      category,
+    });
+  } catch (error) {
+    throw new Error(`Backend could not start the R2 upload: ${error.userMessage || error.response?.data?.message || error.message}`);
+  }
 
   const { uploadUrl, key, headers } = presignRes.data?.data || presignRes.data;
 
   // 2. Direct HTTP PUT to Cloudflare R2 storage
   // Standalone axios is used so the absolute Cloudflare URL is called directly,
   // without baseURL or Authorization headers that R2 would reject.
-  await axios.put(uploadUrl, file, {
-    headers: {
-      "Content-Type": file.type || headers?.["Content-Type"] || "application/octet-stream",
-    },
-    onUploadProgress: (progressEvent) => {
-      const total = progressEvent.total || file.size;
-      const loaded = progressEvent.loaded || 0;
-      const percent = total > 0 ? Math.min(100, Math.round((loaded * 100) / total)) : 0;
-      notifyUploadProgress({
-        active: true,
-        percent,
-        loaded,
-        total,
-        status: `Uploading directly to Cloudflare R2 (${percent}%)...`,
-      });
-    },
-  });
+  try {
+    await axios.put(uploadUrl, file, {
+      headers: {
+        "Content-Type": file.type || headers?.["Content-Type"] || "application/octet-stream",
+      },
+      onUploadProgress: (progressEvent) => {
+        const total = progressEvent.total || file.size;
+        const loaded = progressEvent.loaded || 0;
+        const percent = total > 0 ? Math.min(100, Math.round((loaded * 100) / total)) : 0;
+        notifyUploadProgress({
+          active: true,
+          percent,
+          loaded,
+          total,
+          status: `Uploading directly to Cloudflare R2 (${percent}%)...`,
+        });
+      },
+    });
+  } catch (error) {
+    const message = error.response
+      ? `R2 rejected the direct upload (HTTP ${error.response.status}).`
+      : "The browser could not reach Cloudflare R2. Check the R2 bucket CORS rule allows PUT from https://buexploreadminportal.netlify.app with the Content-Type header.";
+    notifyUploadProgress({ active: false, error: true, status: message });
+    console.error("[R2 upload] direct PUT failed", { status: error.response?.status, message: error.message });
+    throw new Error(message);
+  }
 
-  // 3. Finalize on backend to verify R2 object and get asset metadata
+  // 3. Images still finalize immediately. Videos are queued so FFmpeg does
+  // not hold an API request open; keep polling until the compatible asset is
+  // fully ready before returning it to existing create/update forms.
   notifyUploadProgress({
     active: true,
     percent: 100,
@@ -54,17 +70,82 @@ export const uploadFileDirectToR2 = async (file, category, mediaType = "image") 
       ? "Upload complete. The backend is verifying and processing the video..."
       : "Upload complete. The backend is verifying the image...",
   });
-  const completeRes = await axiosClient.post("/media/r2/complete", {
-    key,
-    mediaType,
-    category,
-  }, { timeout: 15 * 60 * 1000 });
+  if (mediaType === "video") {
+    let queuedRes;
+    try {
+      queuedRes = await axiosClient.post("/media/r2/complete-async", {
+        key,
+        mediaType,
+        category,
+      }, { timeout: 30000 });
+    } catch (error) {
+      throw new Error(`R2 received the video, but the backend could not queue processing: ${error.userMessage || error.response?.data?.message || error.message}`);
+    }
+
+    let job = queuedRes.data?.job;
+    if (job?.status === "ready" && job.data) {
+      notifyUploadProgress({ active: false, finished: true, percent: 100, status: "Video processing complete." });
+      return job.data;
+    }
+    if (!job?.id) {
+      throw new Error("The backend did not return a video processing job ID.");
+    }
+
+    const pollStartedAt = Date.now();
+    const maxWaitMs = 4 * 60 * 60 * 1000;
+    while (Date.now() - pollStartedAt < maxWaitMs) {
+      if (job.status === "failed") {
+        const message = job.message || "Video processing failed. Retry the upload or contact an administrator.";
+        notifyUploadProgress({ active: false, error: true, status: message });
+        throw new Error(message);
+      }
+      notifyUploadProgress({
+        active: true,
+        percent: 100,
+        loaded: file.size,
+        total: file.size,
+        status: job.status === "processing"
+          ? "Video is processing on the server. You can keep this page open."
+          : "Video is queued for processing. You can keep this page open.",
+      });
+
+      if (job.status === "ready" && job.data) {
+        notifyUploadProgress({ active: false, finished: true, percent: 100, status: "Upload and video processing complete." });
+        return job.data;
+      }
+
+      await new Promise((resolve) => setTimeout(resolve, 5000));
+      let statusRes;
+      try {
+        statusRes = await axiosClient.get(`/media/r2/jobs/${job.id}`, { timeout: 30000 });
+      } catch (error) {
+        throw new Error(`The video is processing, but the status request failed: ${error.userMessage || error.response?.data?.message || error.message}`);
+      }
+      job = statusRes.data?.job;
+      if (!job) throw new Error("The backend returned an invalid video processing status.");
+    }
+
+    const message = "Video processing is still running. The source remains in R2; retry checking the upload later.";
+    notifyUploadProgress({ active: false, error: true, status: message });
+    throw new Error(message);
+  }
+
+  let completeRes;
+  try {
+    completeRes = await axiosClient.post("/media/r2/complete", {
+      key,
+      mediaType,
+      category,
+    }, { timeout: 30000 });
+  } catch (error) {
+    throw new Error(`R2 upload finished, but the backend could not verify the image: ${error.userMessage || error.response?.data?.message || error.message}`);
+  }
 
   notifyUploadProgress({
     active: false,
     finished: true,
     percent: 100,
-    status: "Upload and backend processing complete! ✨",
+    status: "Upload complete!",
   });
 
   return completeRes.data?.data || completeRes.data;

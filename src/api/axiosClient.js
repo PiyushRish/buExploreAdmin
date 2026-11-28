@@ -128,7 +128,11 @@ axiosClient.interceptors.response.use(
       error: true,
       status: error.response?.data?.message || "Upload failed",
     });
-    const message = error.response?.data?.message || error.message || "An unexpected API error occurred.";
+    const isNetworkError = !error.response && (error.code === "ERR_NETWORK" || error.message === "Network Error");
+    const message = error.response?.data?.message || (isNetworkError
+      ? "The browser could not reach the backend API. Check the API URL, network, and the failed request's CORS/response headers in DevTools."
+      : error.message || "An unexpected API error occurred.");
+    error.userMessage = message;
     toast.error(message);
     return Promise.reject(error);
   }

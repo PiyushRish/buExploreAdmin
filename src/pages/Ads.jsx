@@ -9,12 +9,7 @@ import FormField from "../components/FormField.jsx";
 import { validators, runValidators, validateMediaType } from "../utils/validators.js";
 import UploadProgressBar from "../components/UploadProgressBar.jsx";
 import { uploadFileDirectToR2 } from "../utils/r2DirectUpload.js";
-
-const getImageUrl = (photo) => {
-  if (!photo) return null;
-  if (typeof photo === "string") return photo;
-  return photo.url || photo.secure_url || null;
-};
+import { AdImagePreview, AdVideoPreview, displayText, formatLabel, getMediaUrl } from "../components/AdMediaPreview.jsx";
 
 const PLACEMENTS = [
   "feed_native",
@@ -30,8 +25,10 @@ const PLACEMENTS = [
 ];
 
 const Ads = () => {
-  const { data: adsData, isLoading: isLoadingAds } = useAdsQuery();
-  const { data: campaignsData, isLoading: isLoadingCampaigns } = useCampaignsQuery();
+  const adsQuery = useAdsQuery();
+  const campaignsQuery = useCampaignsQuery();
+  const { data: adsData, isLoading: isLoadingAds } = adsQuery;
+  const { data: campaignsData, isLoading: isLoadingCampaigns } = campaignsQuery;
   
   const createAdMutation = useCreateAdMutation();
   const createCampaignMutation = useCreateCampaignMutation();
@@ -102,7 +99,7 @@ const Ads = () => {
         setCampaignTouched({});
         setCampaignFieldErrors({});
       },
-      onError: (err) => toast.error(err?.response?.data?.message || "Failed to create campaign"),
+        onError: (err) => toast.error(err?.userMessage || err?.response?.data?.message || "Failed to create campaign"),
     });
   };
 
@@ -242,10 +239,10 @@ const Ads = () => {
             endDate: "",
           });
         },
-        onError: (err) => toast.error(err?.response?.data?.message || "Failed to create ad placement"),
+        onError: (err) => toast.error(err?.userMessage || err?.response?.data?.message || err?.message || "Failed to create ad placement"),
       });
     } catch (err) {
-      toast.error(err?.response?.data?.message || "Failed to upload ad media directly to storage");
+      toast.error(err?.userMessage || err?.response?.data?.message || err?.message || "Failed to upload ad media");
     } finally {
       setIsUploadingR2(false);
     }
@@ -255,9 +252,30 @@ const Ads = () => {
   const allAds = adsData?.ads || [];
   
   // Filter ads for the active campaign
-  const campaignAds = activeCampaign ? allAds.filter(ad => ad.campaign?._id === activeCampaign._id) : [];
+  const campaignAds = activeCampaign
+    ? allAds.filter((ad) => String(ad.campaign?._id || ad.campaignId || ad.campaign || "") === String(activeCampaign._id))
+    : [];
 
   if (isLoadingCampaigns || isLoadingAds) return <div className="p-8 font-bold text-center">Loading Campaigns...</div>;
+  if (campaignsQuery.isError || adsQuery.isError) {
+    const failures = [
+      campaignsQuery.isError && `Campaigns: ${campaignsQuery.error?.userMessage || campaignsQuery.error?.response?.data?.message || campaignsQuery.error?.message || "request failed"}`,
+      adsQuery.isError && `Ads: ${adsQuery.error?.userMessage || adsQuery.error?.response?.data?.message || adsQuery.error?.message || "request failed"}`,
+    ].filter(Boolean);
+    return (
+      <div className="max-w-3xl mx-auto mt-12 rounded-2xl border border-red-200 bg-red-50 p-6 text-red-900">
+        <h2 className="font-black text-lg">Could not load the Ads section</h2>
+        <p className="mt-2 text-sm">The Admin panel could not load data from the backend.</p>
+        <ul className="mt-3 space-y-1 text-sm font-mono">{failures.map((failure) => <li key={failure}>{failure}</li>)}</ul>
+        <p className="mt-3 text-xs">If this says “Network Error,” inspect the failed request in DevTools → Network. An R2 upload CORS failure is separate from backend API CORS.</p>
+        <button
+          type="button"
+          onClick={() => { campaignsQuery.refetch(); adsQuery.refetch(); }}
+          className="mt-4 rounded-lg bg-red-700 px-4 py-2 text-sm font-bold text-white"
+        >Retry loading ads</button>
+      </div>
+    );
+  }
   if (selectedAd) return <AdDetails ad={selectedAd} onBack={() => setSelectedAd(null)} />;
 
   return (
@@ -274,10 +292,10 @@ const Ads = () => {
             )}
             <div>
               <h1 className="text-xl sm:text-2xl font-black text-gray-900">
-                {activeCampaign ? activeCampaign.name : "Ad Campaigns"}
+                {activeCampaign ? displayText(activeCampaign.name, "Untitled Campaign") : "Ad Campaigns"}
               </h1>
               <p className="text-xs text-gray-500">
-                {activeCampaign ? `Advertiser: ${activeCampaign.advertiser?.advertiserName || 'Unknown'}` : "Manage digital promotions and advertiser folders"}
+                {activeCampaign ? `Advertiser: ${displayText(activeCampaign.advertiser?.advertiserName, "Unknown")}` : "Manage digital promotions and advertiser folders"}
               </p>
             </div>
           </div>
@@ -303,8 +321,8 @@ const Ads = () => {
                 <div className="w-12 h-12 bg-purple-100 text-purple-600 rounded-xl flex items-center justify-center mb-4 group-hover:bg-purple-600 group-hover:text-white transition-colors">
                   <Folder size={24} fill="currentColor" />
                 </div>
-                <h3 className="font-extrabold text-lg text-gray-900 line-clamp-1">{camp.name}</h3>
-                <p className="font-bold text-xs text-gray-500 mt-1">Advertiser: {camp.advertiser?.advertiserName}</p>
+                <h3 className="font-extrabold text-lg text-gray-900 line-clamp-1">{displayText(camp.name, "Untitled Campaign")}</h3>
+                <p className="font-bold text-xs text-gray-500 mt-1">Advertiser: {displayText(camp.advertiser?.advertiserName, "Unknown")}</p>
                 
                 <div className="mt-4 pt-4 border-t flex justify-between items-center text-xs font-bold">
                   <span className={`px-2 py-1 rounded-md ${camp.status === 'active' ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-700'}`}>
@@ -331,12 +349,12 @@ const Ads = () => {
                   {ad.content?.creativeFormat === "text_only" ? (
                     <div className="w-full h-full bg-gradient-to-br from-indigo-100 to-purple-200 flex flex-col items-center justify-center p-6 text-center">
                       <Megaphone size={32} className="text-indigo-400 mb-2 opacity-50" />
-                      <p className="text-indigo-900 font-black text-sm italic line-clamp-2">"{ad.content?.headline}"</p>
+                      <p className="text-indigo-900 font-black text-sm italic line-clamp-2">"{displayText(ad.content?.headline, "Untitled ad")}"</p>
                     </div>
-                  ) : ad.content?.creativeFormat === "video" && getImageUrl(ad.content?.videos?.[0]) ? (
-                    <video src={getImageUrl(ad.content?.videos?.[0])} autoPlay loop muted playsInline className="w-full h-full object-cover group-hover:scale-105 transition-transform" />
-                  ) : getImageUrl(ad.content?.photos?.[0]) ? (
-                    <img src={getImageUrl(ad.content?.photos?.[0])} alt="" className="w-full h-full object-cover group-hover:scale-105 transition-transform" />
+                  ) : ad.content?.creativeFormat === "video" && getMediaUrl(ad.content?.videos?.[0], "video") ? (
+                    <AdVideoPreview media={ad.content?.videos?.[0]} controls={false} autoPlay loop muted className="w-full h-full object-cover group-hover:scale-105 transition-transform" />
+                  ) : getMediaUrl(ad.content?.photos?.[0], "image") ? (
+                    <AdImagePreview media={ad.content?.photos?.[0]} alt="Ad creative" className="w-full h-full object-cover group-hover:scale-105 transition-transform" />
                   ) : (
                     <div className="w-full h-full bg-gray-800 flex items-center justify-center">
                       <Megaphone size={40} className="text-purple-400 opacity-50" />
@@ -344,21 +362,21 @@ const Ads = () => {
                   )}
 
                   <div className="absolute top-3 left-3 bg-purple-600 text-white text-[10px] font-extrabold px-2.5 py-1 rounded-md uppercase tracking-wider shadow">
-                    {ad.placement}
+                    {formatLabel(ad.placement)}
                   </div>
                   
                   <div className="absolute top-3 right-3 bg-blue-600/90 backdrop-blur-sm text-white text-[10px] font-extrabold px-2.5 py-1 rounded-md uppercase tracking-wider shadow">
-                    {ad.content?.creativeFormat?.replace("_", " ")}
+                    {formatLabel(ad.content?.creativeFormat)}
                   </div>
 
                   <div className="absolute bottom-3 right-3 bg-black/70 backdrop-blur-md text-white text-xs px-2.5 py-1 rounded-lg font-bold capitalize">
-                    {ad.status}
+                    {formatLabel(ad.status)}
                   </div>
                 </div>
 
                 <div className="p-4 flex flex-col flex-grow space-y-1">
-                  <p className="font-extrabold text-sm text-gray-900 line-clamp-1">{ad.content?.headline}</p>
-                  <p className="text-gray-500 text-xs line-clamp-2 leading-relaxed flex-grow">{ad.content?.bodyText || "No copy provided."}</p>
+                  <p className="font-extrabold text-sm text-gray-900 line-clamp-1">{displayText(ad.content?.headline, "Untitled ad")}</p>
+                  <p className="text-gray-500 text-xs line-clamp-2 leading-relaxed flex-grow">{displayText(ad.content?.bodyText, "No copy provided.")}</p>
                 </div>
               </div>
             ))}

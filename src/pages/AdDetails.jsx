@@ -9,14 +9,9 @@ import { validators, runValidators, validateMediaType } from "../utils/validator
 import { RequiredNotice, Req } from "../components/RequiredTag";
 import UploadProgressBar from "../components/UploadProgressBar";
 import { uploadFileDirectToR2 } from "../utils/r2DirectUpload.js";
+import { AdImagePreview, AdVideoPreview, displayText, formatLabel } from "../components/AdMediaPreview.jsx";
 
 const STATUS_OPTIONS = ["active", "paused", "draft", "scheduled", "ended"];
-
-const getImageUrl = (photo) => {
-  if (!photo) return null;
-  if (typeof photo === "string") return photo;
-  return photo.url || photo.secure_url || null;
-};
 
 const AdDetails = ({ ad, onBack }) => {
   const updateAdMutation = useUpdateAdMutation();
@@ -35,9 +30,9 @@ const AdDetails = ({ ad, onBack }) => {
 
   const [adForm, setAdForm] = useState({
     status: ad.status || "draft",
-    headline: ad.content?.headline || "",
-    bodyText: ad.content?.bodyText || "",
-    ctaText: ad.content?.ctaText || "Learn More",
+    headline: displayText(ad.content?.headline, ""),
+    bodyText: displayText(ad.content?.bodyText, ""),
+    ctaText: displayText(ad.content?.ctaText, "Learn More"),
     linkUrl: ad.content?.linkUrl || "",
     priority: ad.priority?.toString() || "1",
     pricePaid: ad.pricePaid?.toString() || "",
@@ -154,19 +149,19 @@ const AdDetails = ({ ad, onBack }) => {
             onBack();
           },
           onError: (err) => {
-            toast.error(err?.response?.data?.message || "Failed to update ad");
+            toast.error(err?.userMessage || err?.response?.data?.message || err?.message || "Failed to update ad");
           },
         }
       );
     } catch (err) {
-      toast.error(err?.response?.data?.message || "Failed to upload ad media directly to storage");
+      toast.error(err?.userMessage || err?.response?.data?.message || err?.message || "Failed to upload ad media");
     } finally {
       setIsUploadingR2(false);
     }
   };
 
   const handleDelete = () => {
-    if (window.confirm(`Permanently purge ad "${ad.name || ad.content?.headline}" and all analytics?`)) {
+    if (window.confirm(`Permanently purge ad "${displayText(ad.name || ad.content?.headline, "Untitled ad")}" and all analytics?`)) {
       deleteAdMutation.mutate(ad._id, {
         onSuccess: () => {
           toast.error("Ad purged");
@@ -235,7 +230,7 @@ const AdDetails = ({ ad, onBack }) => {
           <div className="flex justify-between items-center border-b pb-4">
             <div>
               <h1 className="text-2xl font-black text-gray-900">Edit Ad Details</h1>
-              <p className="text-xs text-purple-600 font-bold uppercase mt-1">Placement: {ad.placement} • Format: {ad.content?.creativeFormat}</p>
+              <p className="text-xs text-purple-600 font-bold uppercase mt-1">Placement: {formatLabel(ad.placement)} • Format: {formatLabel(ad.content?.creativeFormat)}</p>
             </div>
           </div>
 
@@ -252,7 +247,7 @@ const AdDetails = ({ ad, onBack }) => {
                     {videoFile ? (
                       <p className="font-bold text-green-600">New video selected for upload.</p>
                     ) : ad.content?.videos?.[0] ? (
-                      <video src={getImageUrl(ad.content.videos[0])} controls className="w-full h-48 object-cover rounded-xl bg-black" />
+                      <AdVideoPreview media={ad.content.videos[0]} className="w-full h-48 object-cover rounded-xl bg-black" />
                     ) : (
                       <div className="flex items-center justify-center h-48 bg-gray-200 w-full rounded-xl"><Video size={40} className="text-gray-400" /></div>
                     )}
@@ -263,7 +258,7 @@ const AdDetails = ({ ad, onBack }) => {
                     {imageFile ? (
                       <img src={URL.createObjectURL(imageFile)} alt="Preview" className="w-full h-48 object-cover rounded-xl" />
                     ) : ad.content?.photos?.[0] ? (
-                      <img src={getImageUrl(ad.content.photos[0])} alt="Current Ad" className="w-full h-48 object-cover rounded-xl" />
+                      <AdImagePreview media={ad.content.photos[0]} alt="Current ad" className="w-full h-48 object-cover rounded-xl" />
                     ) : (
                       <div className="flex items-center justify-center h-48 bg-gray-200 w-full rounded-xl"><ImageIcon size={40} className="text-gray-400" /></div>
                     )}
