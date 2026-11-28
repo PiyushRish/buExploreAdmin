@@ -17,6 +17,9 @@ const resolveApiOrigin = () => {
 };
 
 const API_ORIGIN = resolveApiOrigin();
+const R2_PUBLIC_BASE = (
+  import.meta.env?.VITE_R2_PUBLIC_URL || "https://media.r2.explorebundelkhand.com"
+).replace(/\/+$/, "");
 
 const resolveMediaUrl = (value) => {
   const text = value.trim();
@@ -34,6 +37,42 @@ const resolveMediaUrl = (value) => {
 };
 
 export const firstMedia = (media) => Array.isArray(media) ? media[0] ?? null : media ?? null;
+
+const getR2KeyUrl = (media, depth = 0) => {
+  if (depth > 3 || media == null || typeof media !== "object") return null;
+  if (Array.isArray(media)) {
+    for (const item of media) {
+      const url = getR2KeyUrl(item, depth + 1);
+      if (url) return url;
+    }
+    return null;
+  }
+
+  const mediaKey = media.key || (
+    media.storageProvider === "r2" ? media.public_id || media.publicId : null
+  );
+  if (
+    typeof mediaKey === "string" &&
+    (media.storageProvider === "r2" || /^(?:media|incoming)\//.test(mediaKey)) &&
+    !/^https?:\/\//i.test(mediaKey)
+  ) {
+    const key = mediaKey.replace(/^\/+/, "");
+    return `${R2_PUBLIC_BASE}/${key.split("/").map(encodeURIComponent).join("/")}`;
+  }
+
+  const variants = Array.isArray(media.qualities)
+    ? media.qualities
+    : Array.isArray(media.variants) ? media.variants : [];
+  for (const quality of variants) {
+    const url = getR2KeyUrl(quality, depth + 1);
+    if (url) return url;
+  }
+  for (const key of ["asset", "media", "file", "data", "image", "images", "photo", "video", "source", "original", "legacyCloudinary"]) {
+    const url = getR2KeyUrl(media[key], depth + 1);
+    if (url) return url;
+  }
+  return null;
+};
 
 export const VideoProcessingStatus = ({ media, compact = false }) => {
   const status = media?.processingStatus;
@@ -114,6 +153,9 @@ export const getMediaUrl = (media, type = "image", depth = 0) => {
         // Treat invalid JSON-looking text as a URL below.
       }
     }
+    if (/^(?:media|incoming)\//.test(value)) {
+      return resolveMediaUrl(`${R2_PUBLIC_BASE}/${value.split("/").map(encodeURIComponent).join("/")}`);
+    }
     return resolveMediaUrl(value);
   }
   if (Array.isArray(media)) return getMediaUrl(media[0], type, depth + 1);
@@ -125,6 +167,8 @@ export const getMediaUrl = (media, type = "image", depth = 0) => {
   for (const key of keys) {
     if (typeof media[key] === "string" && media[key].trim()) return resolveMediaUrl(media[key]);
   }
+  const r2KeyUrl = getR2KeyUrl(media, depth + 1);
+  if (r2KeyUrl) return resolveMediaUrl(r2KeyUrl);
   for (const key of ["asset", "media", "file", "data", "image", "images", "photo", "video", "source", "original", "legacyCloudinary"]) {
     const nested = getMediaUrl(media[key], type, depth + 1);
     if (nested) return nested;
@@ -140,11 +184,15 @@ export const getMediaUrl = (media, type = "image", depth = 0) => {
 export const AdImagePreview = ({ media, alt = "Ad creative", className = "" }) => {
   const [failed, setFailed] = useState(false);
   const [loaded, setLoaded] = useState(false);
-  const src = getMediaUrl(media, "image");
+  const [useR2Fallback, setUseR2Fallback] = useState(false);
+  const primarySrc = getMediaUrl(media, "image");
+  const r2FallbackSrc = getR2KeyUrl(media);
+  const src = useR2Fallback ? resolveMediaUrl(r2FallbackSrc || "") : primarySrc;
   useEffect(() => {
     setFailed(false);
     setLoaded(false);
-  }, [src]);
+    setUseR2Fallback(false);
+  }, [primarySrc, r2FallbackSrc]);
 
   if (!src || failed) {
     return (
@@ -160,7 +208,13 @@ export const AdImagePreview = ({ media, alt = "Ad creative", className = "" }) =
         src={src}
         alt={alt}
         onLoad={() => setLoaded(true)}
-        onError={() => setFailed(true)}
+        onError={() => {
+          if (!useR2Fallback && r2FallbackSrc && r2FallbackSrc !== primarySrc) {
+            setUseR2Fallback(true);
+          } else {
+            setFailed(true);
+          }
+        }}
         className={`absolute inset-0 h-full w-full object-cover ${loaded ? "opacity-100" : "opacity-0"} transition-opacity duration-200`}
         loading="lazy"
       />
