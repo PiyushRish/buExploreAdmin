@@ -92,6 +92,17 @@ export const UploadProgressProvider = ({ children }) => {
             error: false,
           });
         }, 3500);
+      } else if (event.active === false) {
+        // Recover from callers that end an upload without a success/error flag.
+        setState({
+          isUploading: false,
+          percent: 0,
+          loaded: 0,
+          total: 0,
+          status: "",
+          finished: false,
+          error: false,
+        });
       }
     });
 

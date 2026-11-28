@@ -1,6 +1,40 @@
 import React, { useEffect, useRef, useState } from "react";
 import Hls from "hls.js";
 
+const resolveApiOrigin = () => {
+  const configured = import.meta.env?.VITE_BACKEND_URL;
+  if (configured) {
+    try {
+      return new URL(configured, window.location.origin).origin;
+    } catch {
+      // Fall through to the same production/local defaults as axiosClient.
+    }
+  }
+  if (typeof window !== "undefined" && ["localhost", "127.0.0.1"].includes(window.location.hostname)) {
+    return "http://localhost:5000";
+  }
+  return "https://api.explorebundelkhand.com";
+};
+
+const API_ORIGIN = resolveApiOrigin();
+
+const resolveMediaUrl = (value) => {
+  const text = value.trim();
+  if (!text) return null;
+  if (/^(?:data:|blob:)/i.test(text)) return text;
+  try {
+    const url = new URL(text, `${API_ORIGIN}/`);
+    if (url.protocol === "http:" && url.hostname !== "localhost" && url.hostname !== "127.0.0.1") {
+      url.protocol = "https:";
+    }
+    return url.toString();
+  } catch {
+    return null;
+  }
+};
+
+export const firstMedia = (media) => Array.isArray(media) ? media[0] ?? null : media ?? null;
+
 const CP1252 = [
   0x20ac, 0x0081, 0x201a, 0x0192, 0x201e, 0x2026, 0x2020, 0x2021,
   0x02c6, 0x2030, 0x0160, 0x2039, 0x0152, 0x008d, 0x017d, 0x008f,
@@ -57,22 +91,33 @@ export const formatLabel = (value, fallback = "—") => {
 
 export const getMediaUrl = (media, type = "image", depth = 0) => {
   if (depth > 3 || media == null) return null;
-  if (typeof media === "string") return media.trim() || null;
+  if (typeof media === "string") {
+    const value = media.trim();
+    if ((value.startsWith("{") && value.endsWith("}")) || (value.startsWith("[") && value.endsWith("]"))) {
+      try {
+        return getMediaUrl(JSON.parse(value), type, depth + 1);
+      } catch {
+        // Treat invalid JSON-looking text as a URL below.
+      }
+    }
+    return resolveMediaUrl(value);
+  }
   if (Array.isArray(media)) return getMediaUrl(media[0], type, depth + 1);
   if (typeof media !== "object") return null;
 
   const keys = type === "video"
-    ? ["mp4_url", "preroll_url", "url", "hls_url", "secure_url", "src", "playbackUrl", "playback_url"]
-    : ["url", "secure_url", "src", "imageUrl", "image_url"];
+    ? ["mp4_url", "mp4Url", "preroll_url", "prerollUrl", "url", "hls_url", "hlsUrl", "secure_url", "secureUrl", "video_url", "videoUrl", "src", "playbackUrl", "playback_url"]
+    : ["url", "secure_url", "secureUrl", "src", "imageUrl", "image_url", "asset_url", "assetUrl", "photoUrl", "image_url", "thumbnail"];
   for (const key of keys) {
-    if (typeof media[key] === "string" && media[key].trim()) return media[key].trim();
+    if (typeof media[key] === "string" && media[key].trim()) return resolveMediaUrl(media[key]);
   }
-  for (const key of ["asset", "media", "file", "data", "legacyCloudinary"]) {
+  for (const key of ["asset", "media", "file", "data", "image", "images", "photo", "video", "source", "original", "legacyCloudinary"]) {
     const nested = getMediaUrl(media[key], type, depth + 1);
     if (nested) return nested;
   }
-  if (type === "video" && Array.isArray(media.qualities)) {
-    const quality = [...media.qualities].sort((a, b) => Number(b.height) - Number(a.height))[0];
+  const qualities = media.qualities || media.variants;
+  if (type === "video" && Array.isArray(qualities)) {
+    const quality = [...qualities].sort((a, b) => Number(b.height) - Number(a.height))[0];
     return getMediaUrl(quality, "video", depth + 1);
   }
   return null;
@@ -80,8 +125,12 @@ export const getMediaUrl = (media, type = "image", depth = 0) => {
 
 export const AdImagePreview = ({ media, alt = "Ad creative", className = "" }) => {
   const [failed, setFailed] = useState(false);
+  const [loaded, setLoaded] = useState(false);
   const src = getMediaUrl(media, "image");
-  useEffect(() => setFailed(false), [src]);
+  useEffect(() => {
+    setFailed(false);
+    setLoaded(false);
+  }, [src]);
 
   if (!src || failed) {
     return (
@@ -90,7 +139,19 @@ export const AdImagePreview = ({ media, alt = "Ad creative", className = "" }) =
       </div>
     );
   }
-  return <img src={src} alt={alt} onError={() => setFailed(true)} className={className} loading="lazy" />;
+  return (
+    <div className={`relative overflow-hidden ${className}`}>
+      {!loaded && <div aria-hidden="true" className="absolute inset-0 animate-pulse bg-slate-700/70" />}
+      <img
+        src={src}
+        alt={alt}
+        onLoad={() => setLoaded(true)}
+        onError={() => setFailed(true)}
+        className={`absolute inset-0 h-full w-full object-cover ${loaded ? "opacity-100" : "opacity-0"} transition-opacity duration-200`}
+        loading="lazy"
+      />
+    </div>
+  );
 };
 
 export const AdVideoPreview = ({ media, className = "", controls = true, autoPlay = false, loop = false, muted = false }) => {

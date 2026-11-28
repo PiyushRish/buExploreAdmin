@@ -13,6 +13,7 @@ export const useCampaignsQuery = () => {
   return useQuery({
     queryKey: ["campaigns"],
     queryFn: getCampaigns,
+    staleTime: 60_000,
     retry: retryAdsRequest,
     retryDelay,
   });
@@ -22,6 +23,7 @@ export const useAdsQuery = () => {
   return useQuery({
     queryKey: ["ads"],
     queryFn: getAds,
+    staleTime: 60_000,
     retry: retryAdsRequest,
     retryDelay,
   });

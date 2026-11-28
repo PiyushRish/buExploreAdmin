@@ -9,9 +9,16 @@ import { validators, runValidators, validateMediaType } from "../utils/validator
 import { RequiredNotice, Req } from "../components/RequiredTag";
 import UploadProgressBar from "../components/UploadProgressBar";
 import { uploadFileDirectToR2 } from "../utils/r2DirectUpload.js";
-import { AdImagePreview, AdVideoPreview, displayText, formatLabel } from "../components/AdMediaPreview.jsx";
+import { AdImagePreview, AdVideoPreview, displayText, firstMedia, formatLabel, getMediaUrl } from "../components/AdMediaPreview.jsx";
 
 const STATUS_OPTIONS = ["active", "paused", "draft", "scheduled", "ended"];
+
+const getCreativeMedia = (content, type) => {
+  const candidates = type === "video"
+    ? [content?.videos, content?.video, content?.media, content?.creative]
+    : [content?.photos, content?.images, content?.image, content?.photo, content?.banner, content?.media, content?.creative];
+  return candidates.map(firstMedia).find((media) => getMediaUrl(media, type)) || null;
+};
 
 const AdDetails = ({ ad, onBack }) => {
   const updateAdMutation = useUpdateAdMutation();
@@ -246,8 +253,8 @@ const AdDetails = ({ ad, onBack }) => {
                     <span className="text-xs font-bold text-gray-500 mb-2 uppercase block w-full text-left">Current Video</span>
                     {videoFile ? (
                       <p className="font-bold text-green-600">New video selected for upload.</p>
-                    ) : ad.content?.videos?.[0] ? (
-                      <AdVideoPreview media={ad.content.videos[0]} className="w-full h-48 object-cover rounded-xl bg-black" />
+                    ) : getCreativeMedia(ad.content, "video") ? (
+                      <AdVideoPreview media={getCreativeMedia(ad.content, "video")} className="w-full h-48 object-cover rounded-xl bg-black" />
                     ) : (
                       <div className="flex items-center justify-center h-48 bg-gray-200 w-full rounded-xl"><Video size={40} className="text-gray-400" /></div>
                     )}
@@ -257,8 +264,8 @@ const AdDetails = ({ ad, onBack }) => {
                     <span className="text-xs font-bold text-gray-500 mb-2 uppercase block w-full text-left">Current Image</span>
                     {imageFile ? (
                       <img src={URL.createObjectURL(imageFile)} alt="Preview" className="w-full h-48 object-cover rounded-xl" />
-                    ) : ad.content?.photos?.[0] ? (
-                      <AdImagePreview media={ad.content.photos[0]} alt="Current ad" className="w-full h-48 object-cover rounded-xl" />
+                    ) : getCreativeMedia(ad.content, "image") ? (
+                      <AdImagePreview media={getCreativeMedia(ad.content, "image")} alt="Current ad" className="w-full h-48 object-cover rounded-xl" />
                     ) : (
                       <div className="flex items-center justify-center h-48 bg-gray-200 w-full rounded-xl"><ImageIcon size={40} className="text-gray-400" /></div>
                     )}

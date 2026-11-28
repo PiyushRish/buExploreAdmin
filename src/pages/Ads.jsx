@@ -9,7 +9,7 @@ import FormField from "../components/FormField.jsx";
 import { validators, runValidators, validateMediaType } from "../utils/validators.js";
 import UploadProgressBar from "../components/UploadProgressBar.jsx";
 import { uploadFileDirectToR2 } from "../utils/r2DirectUpload.js";
-import { AdImagePreview, AdVideoPreview, displayText, formatLabel, getMediaUrl } from "../components/AdMediaPreview.jsx";
+import { AdImagePreview, AdVideoPreview, displayText, firstMedia, formatLabel, getMediaUrl } from "../components/AdMediaPreview.jsx";
 
 const PLACEMENTS = [
   "feed_native",
@@ -23,6 +23,13 @@ const PLACEMENTS = [
   "notification_inbox",
   "profile_spotlight",
 ];
+
+const getCreativeMedia = (content, type) => {
+  const candidates = type === "video"
+    ? [content?.videos, content?.video, content?.media, content?.creative]
+    : [content?.photos, content?.images, content?.image, content?.photo, content?.banner, content?.media, content?.creative];
+  return candidates.map(firstMedia).find((media) => getMediaUrl(media, type)) || null;
+};
 
 const Ads = () => {
   const adsQuery = useAdsQuery();
@@ -256,7 +263,24 @@ const Ads = () => {
     ? allAds.filter((ad) => String(ad.campaign?._id || ad.campaignId || ad.campaign || "") === String(activeCampaign._id))
     : [];
 
-  if (isLoadingCampaigns || isLoadingAds) return <div className="p-8 font-bold text-center">Loading Campaigns...</div>;
+  if (isLoadingCampaigns || isLoadingAds) {
+    return (
+      <div className="min-h-screen bg-gray-50 p-6">
+        <div className="mx-auto max-w-7xl space-y-5 animate-pulse">
+          <div className="h-9 w-56 rounded-lg bg-gray-200" />
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            {Array.from({ length: 4 }, (_, index) => (
+              <div key={index} className="overflow-hidden rounded-2xl border bg-white">
+                <div className="h-40 bg-gray-200" />
+                <div className="space-y-3 p-4"><div className="h-4 w-2/3 rounded bg-gray-200" /><div className="h-3 w-1/2 rounded bg-gray-100" /></div>
+              </div>
+            ))}
+          </div>
+          <p className="text-center text-sm font-semibold text-gray-500">Loading ad campaigns and creatives…</p>
+        </div>
+      </div>
+    );
+  }
   if (campaignsQuery.isError || adsQuery.isError) {
     const failures = [
       campaignsQuery.isError && `Campaigns: ${campaignsQuery.error?.userMessage || campaignsQuery.error?.response?.data?.message || campaignsQuery.error?.message || "request failed"}`,
@@ -351,10 +375,13 @@ const Ads = () => {
                       <Megaphone size={32} className="text-indigo-400 mb-2 opacity-50" />
                       <p className="text-indigo-900 font-black text-sm italic line-clamp-2">"{displayText(ad.content?.headline, "Untitled ad")}"</p>
                     </div>
-                  ) : ad.content?.creativeFormat === "video" && getMediaUrl(ad.content?.videos?.[0], "video") ? (
-                    <AdVideoPreview media={ad.content?.videos?.[0]} controls={false} autoPlay loop muted className="w-full h-full object-cover group-hover:scale-105 transition-transform" />
-                  ) : getMediaUrl(ad.content?.photos?.[0], "image") ? (
-                    <AdImagePreview media={ad.content?.photos?.[0]} alt="Ad creative" className="w-full h-full object-cover group-hover:scale-105 transition-transform" />
+                  ) : getCreativeMedia(ad.content, "video") && (
+                    String(ad.content?.creativeFormat || "").toLowerCase().includes("video") ||
+                    !getCreativeMedia(ad.content, "image")
+                  ) ? (
+                    <AdVideoPreview media={getCreativeMedia(ad.content, "video")} controls={false} autoPlay loop muted className="w-full h-full object-cover group-hover:scale-105 transition-transform" />
+                  ) : getCreativeMedia(ad.content, "image") ? (
+                    <AdImagePreview media={getCreativeMedia(ad.content, "image")} alt="Ad creative" className="w-full h-full object-cover group-hover:scale-105 transition-transform" />
                   ) : (
                     <div className="w-full h-full bg-gray-800 flex items-center justify-center">
                       <Megaphone size={40} className="text-purple-400 opacity-50" />

@@ -26,7 +26,7 @@ const retryBackendRequest = async (request, onRetry, maxAttempts = 4) => {
  * @param {"image" | "video"} [mediaType="image"]
  * @returns {Promise<Object>} Verified R2 asset descriptor { url, public_id, storageProvider: "r2", key, mediaType }
  */
-export const uploadFileDirectToR2 = async (file, category, mediaType = "image") => {
+const uploadFileDirectToR2Internal = async (file, category, mediaType = "image") => {
   if (!file) return null;
 
   // 1. Request short-lived presigned URL from backend
@@ -177,6 +177,21 @@ export const uploadFileDirectToR2 = async (file, category, mediaType = "image") 
   });
 
   return completeRes.data?.data || completeRes.data;
+};
+
+export const uploadFileDirectToR2 = async (file, category, mediaType = "image") => {
+  try {
+    return await uploadFileDirectToR2Internal(file, category, mediaType);
+  } catch (error) {
+    // Every started upload must leave the global progress UI in a terminal state,
+    // including presign, processing-queue, and polling failures.
+    notifyUploadProgress({
+      active: false,
+      error: true,
+      status: error?.message || "Upload failed",
+    });
+    throw error;
+  }
 };
 
 /**
