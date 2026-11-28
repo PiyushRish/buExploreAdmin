@@ -100,7 +100,6 @@ axiosClient.interceptors.request.use(
     return config;
   },
   (error) => {
-    notifyUploadProgress({ active: false, error: true, status: "Upload failed" });
     return Promise.reject(error);
   }
 );
@@ -123,11 +122,16 @@ axiosClient.interceptors.response.use(
     return response;
   },
   (error) => {
-    notifyUploadProgress({
-      active: false,
-      error: true,
-      status: error.response?.data?.message || "Upload failed",
-    });
+    const isFormData =
+      (typeof FormData !== "undefined" && error.config?.data instanceof FormData) ||
+      (error.config?.headers && String(error.config.headers["Content-Type"]).includes("multipart/form-data"));
+    if (isFormData) {
+      notifyUploadProgress({
+        active: false,
+        error: true,
+        status: error.response?.data?.message || "Upload failed",
+      });
+    }
     const isNetworkError = !error.response && (error.code === "ERR_NETWORK" || error.message === "Network Error");
     const message = error.response?.data?.message || (isNetworkError
       ? "The browser could not reach the backend API. Check the API URL, network, and the failed request's CORS/response headers in DevTools."

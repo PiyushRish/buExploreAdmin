@@ -9,7 +9,7 @@ import { validators, runValidators, validateMediaType } from "../utils/validator
 import { RequiredNotice, Req } from "../components/RequiredTag";
 import UploadProgressBar from "../components/UploadProgressBar";
 import { uploadFileDirectToR2 } from "../utils/r2DirectUpload.js";
-import { AdImagePreview, AdVideoPreview, displayText, firstMedia, formatLabel, getMediaUrl } from "../components/AdMediaPreview.jsx";
+import { AdImagePreview, AdVideoPreview, VideoProcessingStatus, displayText, firstMedia, formatLabel, getMediaUrl } from "../components/AdMediaPreview.jsx";
 
 const STATUS_OPTIONS = ["active", "paused", "draft", "scheduled", "ended"];
 
@@ -19,20 +19,33 @@ const getCreativeMedia = (content, type) => {
     : [content?.photos, content?.images, content?.image, content?.photo, content?.banner, content?.media, content?.creative];
   return candidates.map(firstMedia).find((media) => getMediaUrl(media, type)) || null;
 };
+const getVideoProcessingMedia = (content) => {
+  const candidates = [content?.videos, content?.video, content?.media, content?.creative];
+  return candidates
+    .map(firstMedia)
+    .find((media) => ["queued", "processing", "failed"].includes(media?.processingStatus)) || null;
+};
 
 const AdDetails = ({ ad, onBack }) => {
   const updateAdMutation = useUpdateAdMutation();
   const deleteAdMutation = useDeleteAdMutation();
   const [isUploadingR2, setIsUploadingR2] = useState(false);
 
-  const { data: statsData } = useQuery({
+  const statsQuery = useQuery({
     queryKey: ["adStats", ad._id],
     queryFn: async () => {
-      const res = await axiosClient.get(`/advertisment/stats/${ad._id}`);
+      const res = await axiosClient.get(`/advertisment/stats/${ad._id}`, {
+        // Analytics are a secondary read. A transient stats failure must not
+        // look like the ad save itself failed or produce a global network toast.
+        skipErrorToast: true,
+      });
       return res.data;
     },
+    staleTime: 60_000,
+    retry: false,
   });
 
+  const statsData = statsQuery.data;
   const stats = statsData?.stats || { impressions: ad.impressions || 0, clicks: ad.clicks || 0, ctr: "0.0" };
 
   const [adForm, setAdForm] = useState({
@@ -151,8 +164,11 @@ const AdDetails = ({ ad, onBack }) => {
       updateAdMutation.mutate(
         { adId: ad._id, data: payload },
         {
-          onSuccess: () => {
-            toast.success("Ad updated successfully!");
+          onSuccess: (result) => {
+            const processing = (result?.ad?.content?.videos || []).some((video) => ["queued", "processing"].includes(video.processingStatus));
+            toast.success(processing
+              ? "Saved as a draft. Video processing is in progress; publish after it is ready."
+              : "Ad updated successfully!");
             onBack();
           },
           onError: (err) => {
@@ -231,6 +247,11 @@ const AdDetails = ({ ad, onBack }) => {
             <div className="text-3xl font-black text-purple-600 mt-1">{stats.ctr || "0.0"}%</div>
           </div>
         </div>
+        {statsQuery.isError && (
+          <p role="status" className="-mt-5 text-xs text-gray-500">
+            Live statistics are temporarily unavailable. Showing the last saved totals.
+          </p>
+        )}
 
         {/* EDIT FORM */}
         <div className="bg-white p-8 rounded-2xl border shadow-sm space-y-6">
@@ -253,6 +274,8 @@ const AdDetails = ({ ad, onBack }) => {
                     <span className="text-xs font-bold text-gray-500 mb-2 uppercase block w-full text-left">Current Video</span>
                     {videoFile ? (
                       <p className="font-bold text-green-600">New video selected for upload.</p>
+                    ) : getVideoProcessingMedia(ad.content) ? (
+                      <div className="flex h-48 w-full items-center justify-center rounded-xl bg-slate-950 p-4"><VideoProcessingStatus media={getVideoProcessingMedia(ad.content)} /></div>
                     ) : getCreativeMedia(ad.content, "video") ? (
                       <AdVideoPreview media={getCreativeMedia(ad.content, "video")} className="w-full h-48 object-cover rounded-xl bg-black" />
                     ) : (

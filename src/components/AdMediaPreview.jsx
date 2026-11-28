@@ -35,6 +35,20 @@ const resolveMediaUrl = (value) => {
 
 export const firstMedia = (media) => Array.isArray(media) ? media[0] ?? null : media ?? null;
 
+export const VideoProcessingStatus = ({ media, compact = false }) => {
+  const status = media?.processingStatus;
+  if (!status || status === "ready") return null;
+  const failed = status === "failed";
+  const label = status === "processing" ? "Video processing" : failed ? "Video processing failed" : "Video queued";
+  return (
+    <div className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-xs font-semibold ${failed ? "border-red-200 bg-red-50 text-red-700" : "border-amber-200 bg-amber-50 text-amber-800"}`} role="status">
+      {!failed && <span className="h-2 w-2 rounded-full bg-amber-500 animate-pulse" aria-hidden="true" />}
+      <span>{label}</span>
+      {!compact && media?.processingError && <span className="ml-auto truncate font-normal" title={media.processingError}>{media.processingError}</span>}
+    </div>
+  );
+};
+
 const CP1252 = [
   0x20ac, 0x0081, 0x201a, 0x0192, 0x201e, 0x2026, 0x2020, 0x2021,
   0x02c6, 0x2030, 0x0160, 0x2039, 0x0152, 0x008d, 0x017d, 0x008f,

@@ -71,6 +71,6 @@ export const trackClick = async (adId) => {
 };
 
 export const getAdStats = async (adId) => {
-  const res = await axiosClient.get(`/advertisment/stats/${adId}`);
+  const res = await axiosClient.get(`/advertisment/stats/${adId}`, { skipErrorToast: true });
   return res.data;
 };

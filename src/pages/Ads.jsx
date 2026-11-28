@@ -9,7 +9,7 @@ import FormField from "../components/FormField.jsx";
 import { validators, runValidators, validateMediaType } from "../utils/validators.js";
 import UploadProgressBar from "../components/UploadProgressBar.jsx";
 import { uploadFileDirectToR2 } from "../utils/r2DirectUpload.js";
-import { AdImagePreview, AdVideoPreview, displayText, firstMedia, formatLabel, getMediaUrl } from "../components/AdMediaPreview.jsx";
+import { AdImagePreview, AdVideoPreview, VideoProcessingStatus, displayText, firstMedia, formatLabel, getMediaUrl } from "../components/AdMediaPreview.jsx";
 
 const PLACEMENTS = [
   "feed_native",
@@ -29,6 +29,12 @@ const getCreativeMedia = (content, type) => {
     ? [content?.videos, content?.video, content?.media, content?.creative]
     : [content?.photos, content?.images, content?.image, content?.photo, content?.banner, content?.media, content?.creative];
   return candidates.map(firstMedia).find((media) => getMediaUrl(media, type)) || null;
+};
+const getVideoProcessingMedia = (content) => {
+  const candidates = [content?.videos, content?.video, content?.media, content?.creative];
+  return candidates
+    .map(firstMedia)
+    .find((media) => ["queued", "processing", "failed"].includes(media?.processingStatus)) || null;
 };
 
 const Ads = () => {
@@ -224,8 +230,11 @@ const Ads = () => {
       };
 
       createAdMutation.mutate(payload, {
-        onSuccess: () => {
-          toast.success("Ad Placement created!");
+        onSuccess: (result) => {
+          const processing = (result?.ad?.content?.videos || []).some((video) => ["queued", "processing"].includes(video.processingStatus));
+          toast.success(processing
+            ? "Ad saved as a draft. Video is processing; publish it from the folder when it is ready."
+            : "Ad Placement created!");
           setShowAdModal(false);
           setImageFile(null);
           setVideoFile(null);
@@ -281,30 +290,28 @@ const Ads = () => {
       </div>
     );
   }
-  if (campaignsQuery.isError || adsQuery.isError) {
-    const failures = [
-      campaignsQuery.isError && `Campaigns: ${campaignsQuery.error?.userMessage || campaignsQuery.error?.response?.data?.message || campaignsQuery.error?.message || "request failed"}`,
-      adsQuery.isError && `Ads: ${adsQuery.error?.userMessage || adsQuery.error?.response?.data?.message || adsQuery.error?.message || "request failed"}`,
-    ].filter(Boolean);
-    return (
-      <div className="max-w-3xl mx-auto mt-12 rounded-2xl border border-red-200 bg-red-50 p-6 text-red-900">
-        <h2 className="font-black text-lg">Could not load the Ads section</h2>
-        <p className="mt-2 text-sm">The Admin panel could not load data from the backend.</p>
-        <ul className="mt-3 space-y-1 text-sm font-mono">{failures.map((failure) => <li key={failure}>{failure}</li>)}</ul>
-        <p className="mt-3 text-xs">If this says “Network Error,” inspect the failed request in DevTools → Network. An R2 upload CORS failure is separate from backend API CORS.</p>
-        <button
-          type="button"
-          onClick={() => { campaignsQuery.refetch(); adsQuery.refetch(); }}
-          className="mt-4 rounded-lg bg-red-700 px-4 py-2 text-sm font-bold text-white"
-        >Retry loading ads</button>
-      </div>
-    );
+  const queryFailures = [
+    campaignsQuery.isError && !campaignsData && `Campaigns request: ${campaignsQuery.error?.userMessage || campaignsQuery.error?.response?.data?.message || campaignsQuery.error?.message || "request failed"}`,
+    adsQuery.isError && !adsData && `Ads request: ${adsQuery.error?.userMessage || adsQuery.error?.response?.data?.message || adsQuery.error?.message || "request failed"}`,
+  ].filter(Boolean);
+  if (selectedAd) {
+    const refreshedAd = allAds.find((ad) => ad._id === selectedAd._id) || selectedAd;
+    return <AdDetails ad={refreshedAd} onBack={() => setSelectedAd(null)} />;
   }
-  if (selectedAd) return <AdDetails ad={selectedAd} onBack={() => setSelectedAd(null)} />;
 
   return (
     <div className="min-h-screen bg-gray-50 py-6 px-3 sm:px-6 font-sans">
       <div className="max-w-7xl mx-auto space-y-6">
+
+        {queryFailures.length > 0 && (
+          <div className="flex flex-col gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 sm:flex-row sm:items-center sm:justify-between" role="status">
+            <div>
+              <p className="font-bold">Some Ads data did not load. You can keep using the data that is available.</p>
+              <ul className="mt-1 text-xs">{queryFailures.map((failure) => <li key={failure}>{failure}</li>)}</ul>
+            </div>
+            <button type="button" onClick={() => { if (!campaignsData) campaignsQuery.refetch(); if (!adsData) adsQuery.refetch(); }} className="shrink-0 rounded-lg bg-amber-800 px-3 py-2 text-xs font-bold text-white">Retry failed request</button>
+          </div>
+        )}
         
         {/* Header */}
         <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3 bg-white p-4 sm:p-5 rounded-2xl border shadow-sm">
@@ -374,6 +381,10 @@ const Ads = () => {
                     <div className="w-full h-full bg-gradient-to-br from-indigo-100 to-purple-200 flex flex-col items-center justify-center p-6 text-center">
                       <Megaphone size={32} className="text-indigo-400 mb-2 opacity-50" />
                       <p className="text-indigo-900 font-black text-sm italic line-clamp-2">"{displayText(ad.content?.headline, "Untitled ad")}"</p>
+                    </div>
+                  ) : getVideoProcessingMedia(ad.content) ? (
+                    <div className="flex h-full w-full items-center justify-center bg-slate-950 p-4">
+                      <div className="w-full space-y-3 text-center text-white"><Film className="mx-auto text-amber-400" size={34} /><VideoProcessingStatus media={getVideoProcessingMedia(ad.content)} /></div>
                     </div>
                   ) : getCreativeMedia(ad.content, "video") && (
                     String(ad.content?.creativeFormat || "").toLowerCase().includes("video") ||

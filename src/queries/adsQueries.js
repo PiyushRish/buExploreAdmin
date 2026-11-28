@@ -24,6 +24,13 @@ export const useAdsQuery = () => {
     queryKey: ["ads"],
     queryFn: getAds,
     staleTime: 60_000,
+    refetchInterval: (query) => {
+      const ads = query.state.data?.ads || [];
+      const hasWorkInProgress = ads.some((ad) =>
+        (ad.content?.videos || []).some((video) => ["queued", "processing"].includes(video.processingStatus))
+      );
+      return hasWorkInProgress ? 5000 : false;
+    },
     retry: retryAdsRequest,
     retryDelay,
   });
@@ -42,5 +49,7 @@ export const useAdStatsQuery = (adId) => {
     queryKey: ["adStats", adId],
     queryFn: () => getAdStats(adId),
     enabled: !!adId,
+    staleTime: 60_000,
+    retry: false,
   });
 };

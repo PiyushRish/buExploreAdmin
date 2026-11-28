@@ -77,9 +77,8 @@ const uploadFileDirectToR2Internal = async (file, category, mediaType = "image")
     throw new Error(message);
   }
 
-  // 3. Images still finalize immediately. Videos are queued so FFmpeg does
-  // not hold an API request open; keep polling until the compatible asset is
-  // fully ready before returning it to existing create/update forms.
+  // 3. Images finalize immediately. Videos return as soon as the background
+  // worker accepts the job; the Admin UI tracks the persisted ad status.
   notifyUploadProgress({
     active: true,
     percent: 100,
@@ -104,55 +103,31 @@ const uploadFileDirectToR2Internal = async (file, category, mediaType = "image")
       throw new Error(`R2 received the video, but the backend could not queue processing: ${error.userMessage || error.response?.data?.message || error.message}`);
     }
 
-    let job = queuedRes.data?.job;
+    const job = queuedRes.data?.job;
     if (job?.status === "ready" && job.data) {
       notifyUploadProgress({ active: false, finished: true, percent: 100, status: "Video processing complete." });
       return job.data;
     }
-    if (!job?.id) {
+    if (!job?.id || !["queued", "processing"].includes(job.status)) {
+      if (job?.status === "failed") throw new Error(job.message || "Video processing failed. Please upload the video again.");
       throw new Error("The backend did not return a video processing job ID.");
     }
-
-    const pollStartedAt = Date.now();
-    const maxWaitMs = 4 * 60 * 60 * 1000;
-    while (Date.now() - pollStartedAt < maxWaitMs) {
-      if (job.status === "failed") {
-        const message = job.message || "Video processing failed. Retry the upload or contact an administrator.";
-        notifyUploadProgress({ active: false, error: true, status: message });
-        throw new Error(message);
-      }
-      notifyUploadProgress({
-        active: true,
-        percent: 100,
-        loaded: file.size,
-        total: file.size,
-        status: job.status === "processing"
-          ? "Video is processing on the server. You can keep this page open."
-          : "Video is queued for processing. You can keep this page open.",
-      });
-
-      if (job.status === "ready" && job.data) {
-        notifyUploadProgress({ active: false, finished: true, percent: 100, status: "Upload and video processing complete." });
-        return job.data;
-      }
-
-      await new Promise((resolve) => setTimeout(resolve, 5000));
-      let statusRes;
-      try {
-        statusRes = await retryBackendRequest(
-          () => axiosClient.get(`/media/r2/jobs/${job.id}`, { timeout: 30000, skipErrorToast: true }),
-          (attempt) => notifyUploadProgress({ active: true, percent: 100, status: `Checking video processing status (${attempt}/3)...` })
-        );
-      } catch (error) {
-        throw new Error(`The video is processing, but the status request failed: ${error.userMessage || error.response?.data?.message || error.message}`);
-      }
-      job = statusRes.data?.job;
-      if (!job) throw new Error("The backend returned an invalid video processing status.");
-    }
-
-    const message = "Video processing is still running. The source remains in R2; retry checking the upload later.";
-    notifyUploadProgress({ active: false, error: true, status: message });
-    throw new Error(message);
+    notifyUploadProgress({
+      active: false,
+      finished: true,
+      percent: 100,
+      status: job.status === "processing"
+        ? "Video uploaded. Processing continues in the background."
+        : "Video uploaded and queued for background processing.",
+    });
+    return {
+      key,
+      storageProvider: "r2",
+      mediaType: "video",
+      category,
+      processingJobId: String(job.id),
+      processingStatus: job.status,
+    };
   }
 
   let completeRes;
