@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import { Megaphone, Plus, X, UploadCloud, Film, ArrowLeft, Folder, Loader2 } from "lucide-react";
 import { useAdsQuery, useCampaignsQuery } from "../queries/adsQueries.js";
 import { useCreateAdMutation, useCreateCampaignMutation } from "../mutations/adsMutation.js";
@@ -23,6 +23,31 @@ const PLACEMENTS = [
   "notification_inbox",
   "profile_spotlight",
 ];
+const VIDEO_UNAVAILABLE_PLACEMENTS = new Set(["top_banner", "bottom_banner"]);
+const CREATE_AD_DEFAULTS = {
+  placement: "feed_native",
+  creativeFormat: "image_single",
+  headline: "",
+  bodyText: "",
+  ctaText: "Learn More",
+  linkUrl: "",
+  priority: "1",
+  pricePaid: "",
+  maxImpressions: "",
+  frequencyCap: "",
+  startDate: "",
+  endDate: "",
+};
+
+const getRequiredAdFields = (placement, creativeFormat) => {
+  const required = new Set();
+  if (["video", "text_only"].includes(creativeFormat) || placement === "notification_inbox") required.add("headline");
+  if (["text_only"].includes(creativeFormat) || placement === "notification_inbox") required.add("bodyText");
+  if (["image_single", "image_carousel", "text_only"].includes(creativeFormat) && !["app_open", "notification_inbox"].includes(placement)) required.add("linkUrl");
+  if (["interstitial", "profile_spotlight"].includes(placement)) required.add("ctaText");
+  if (placement === "interstitial") required.add("linkUrl");
+  return required;
+};
 
 const getCreativeMedia = (content, type) => {
   const candidates = type === "video"
@@ -38,7 +63,8 @@ const getVideoProcessingMedia = (content) => {
 };
 
 const Ads = () => {
-  const adsQuery = useAdsQuery();
+  const [activeCampaign, setActiveCampaign] = useState(null);
+  const adsQuery = useAdsQuery({ enabled: Boolean(activeCampaign) });
   const campaignsQuery = useCampaignsQuery();
   const { data: adsData, isLoading: isLoadingAds } = adsQuery;
   const { data: campaignsData, isLoading: isLoadingCampaigns } = campaignsQuery;
@@ -46,12 +72,12 @@ const Ads = () => {
   const createAdMutation = useCreateAdMutation();
   const createCampaignMutation = useCreateCampaignMutation();
 
-  const [activeCampaign, setActiveCampaign] = useState(null);
   const [selectedAd, setSelectedAd] = useState(null);
 
   const [showCampaignModal, setShowCampaignModal] = useState(false);
   const [showAdModal, setShowAdModal] = useState(false);
   const [isUploadingR2, setIsUploadingR2] = useState(false);
+  const uploadControllerRef = useRef(null);
 
   // --- Campaign Form State ---
   const [campaignForm, setCampaignForm] = useState({
@@ -117,63 +143,114 @@ const Ads = () => {
   };
 
   // --- Ad Form State ---
-  const [adForm, setAdForm] = useState({
-    placement: "feed_native",
-    creativeFormat: "image_single",
-    headline: "",
-    bodyText: "",
-    ctaText: "Learn More",
-    linkUrl: "",
-    priority: "1",
-    pricePaid: "",
-    maxImpressions: "",
-    frequencyCap: "",
-    startDate: "",
-    endDate: "",
-  });
+  const [adForm, setAdForm] = useState(CREATE_AD_DEFAULTS);
 
-  const [imageFile, setImageFile] = useState(null);
+  const [imageFiles, setImageFiles] = useState([]);
   const [videoFile, setVideoFile] = useState(null);
 
   const AD_RULES = {
-    headline:       [validators.required, validators.maxLength(100)],
-    linkUrl:        [validators.url],
+    headline:       [],
+    linkUrl:        [validators.httpUrl],
     pricePaid:      [validators.number({ min: 0 })],
     maxImpressions: [validators.positiveInt],
     priority:       [validators.number({ min: 1 })],
-    startDate:      [validators.required, validators.date],
+    startDate:      [validators.date],
     endDate:        [validators.endAfterStart(adForm.startDate)],
   };
 
   const [adTouched, setAdTouched] = useState({});
   const [adFieldErrors, setAdFieldErrors] = useState({});
+  const requiredAdFields = getRequiredAdFields(adForm.placement, adForm.creativeFormat);
+
+  const resetAdDraft = () => {
+    setAdForm(CREATE_AD_DEFAULTS);
+    setImageFiles([]);
+    setVideoFile(null);
+    setAdTouched({});
+    setAdFieldErrors({});
+  };
+
+  const openAdModal = () => {
+    resetAdDraft();
+    setShowAdModal(true);
+  };
+
+  const closeAdModal = () => {
+    if (createAdMutation.isPending) return;
+    uploadControllerRef.current?.abort();
+    uploadControllerRef.current = null;
+    setIsUploadingR2(false);
+    setShowAdModal(false);
+    resetAdDraft();
+  };
+
+  const handleImageFilesChange = (event) => {
+    const selectedFiles = Array.from(event.target.files || []);
+    event.target.value = "";
+    if (!selectedFiles.length) return;
+    const invalidFile = selectedFiles.map((file) => ({ file, result: validateMediaType(file, "image") })).find(({ result }) => result !== true);
+    if (invalidFile) {
+      toast.error(invalidFile.result);
+      return;
+    }
+    if (adForm.creativeFormat === "image_carousel") {
+      if (imageFiles.length + selectedFiles.length > 10) {
+        toast.error("A carousel can contain at most 10 images.");
+        return;
+      }
+      setImageFiles((current) => [...current, ...selectedFiles]);
+    } else {
+      if (selectedFiles.length > 1) toast("Single-image ads use one image. The first selected file was kept.");
+      setImageFiles(selectedFiles.slice(0, 1));
+    }
+    setAdFieldErrors((errors) => ({ ...errors, media: undefined }));
+  };
+
+  const handleVideoFileChange = (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    const result = validateMediaType(file, "video");
+    if (result !== true) {
+      toast.error(result);
+      return;
+    }
+    setVideoFile(file);
+    setAdFieldErrors((errors) => ({ ...errors, media: undefined }));
+  };
 
   const handleAdChange = (e) => {
     const { name, value } = e.target;
-    setAdForm((prev) => ({ ...prev, [name]: value }));
-    if (adTouched[name]) {
-      const rules = AD_RULES[name];
-      if (rules) {
-        const result = runValidators(value, rules, name);
-        setAdFieldErrors((prev) => ({ ...prev, [name]: result }));
+    if (name === "placement" && VIDEO_UNAVAILABLE_PLACEMENTS.has(value) && adForm.creativeFormat === "video") {
+      setAdForm((prev) => ({ ...prev, placement: value, creativeFormat: "image_single" }));
+      setVideoFile(null);
+      setAdFieldErrors((errors) => ({ ...errors, media: undefined }));
+      toast("Banner placements support image or text creatives, not video.");
+    } else {
+      setAdForm((prev) => ({ ...prev, [name]: value }));
+      if (name === "creativeFormat") {
+        if (value === "video" || value === "text_only") setImageFiles([]);
+        else if (value === "image_single" && imageFiles.length > 1) setImageFiles((files) => files.slice(0, 1));
+        if (value !== "video") setVideoFile(null);
+        setAdFieldErrors((errors) => ({ ...errors, media: undefined }));
       }
+    }
+    if (adTouched[name]) {
+      const rules = [...(requiredAdFields.has(name) ? [validators.required] : []), ...(AD_RULES[name] || [])];
+      setAdFieldErrors((prev) => ({ ...prev, [name]: runValidators(value, rules, name) }));
     }
   };
 
   const handleAdBlur = (e) => {
     const { name, value } = e.target;
     setAdTouched((prev) => ({ ...prev, [name]: true }));
-    const rules = AD_RULES[name];
-    if (rules) {
-      const result = runValidators(value, rules, name);
-      setAdFieldErrors((prev) => ({ ...prev, [name]: result }));
-    }
+    const rules = [...(requiredAdFields.has(name) ? [validators.required] : []), ...(AD_RULES[name] || [])];
+    setAdFieldErrors((prev) => ({ ...prev, [name]: runValidators(value, rules, name) }));
   };
 
   const handleAdSubmit = async () => {
-    const requiredFields = ["headline", "startDate"];
-    const allOptional = ["linkUrl", "pricePaid", "maxImpressions", "priority", "endDate"];
-    const allFields = [...requiredFields, ...allOptional];
+    const allFields = ["headline", "bodyText", "ctaText", "linkUrl", "startDate", "endDate", "priority", "pricePaid", "maxImpressions"];
+    const requiredFields = new Set(["startDate", ...requiredAdFields]);
 
     const newTouched = {};
     const newErrors = {};
@@ -181,10 +258,22 @@ const Ads = () => {
 
     allFields.forEach((field) => {
       newTouched[field] = true;
-      const result = runValidators(adForm[field] || "", AD_RULES[field] || [], field);
+      const rules = [...(requiredFields.has(field) ? [validators.required] : []), ...(AD_RULES[field] || [])];
+      const result = runValidators(adForm[field] || "", rules, field);
       newErrors[field] = result;
       if (result) hasError = true;
     });
+
+    if (adForm.creativeFormat === "image_single" && imageFiles.length !== 1) {
+      newErrors.media = { error: "Choose exactly one image for a single-image ad." };
+      hasError = true;
+    } else if (adForm.creativeFormat === "image_carousel" && (imageFiles.length < 2 || imageFiles.length > 10)) {
+      newErrors.media = { error: "Choose between 2 and 10 images for a carousel ad." };
+      hasError = true;
+    } else if (adForm.creativeFormat === "video" && !videoFile) {
+      newErrors.media = { error: "Choose one video for this ad." };
+      hasError = true;
+    }
 
     setAdTouched(newTouched);
     setAdFieldErrors(newErrors);
@@ -195,19 +284,23 @@ const Ads = () => {
     }
 
     try {
+      const uploadController = new AbortController();
+      uploadControllerRef.current = uploadController;
       setIsUploadingR2(true);
       let uploadedPhotos = [];
       let uploadedVideos = [];
 
-      if (imageFile) {
-        const photoAsset = await uploadFileDirectToR2(imageFile, "ads/banners", "image");
-        if (photoAsset) uploadedPhotos.push(photoAsset);
+      if (["image_single", "image_carousel"].includes(adForm.creativeFormat)) {
+        uploadedPhotos = (await Promise.all(imageFiles.map((file) => uploadFileDirectToR2(file, "ads/banners", "image", { signal: uploadController.signal }))))
+          .filter(Boolean);
       }
 
       if (videoFile) {
-        const videoAsset = await uploadFileDirectToR2(videoFile, "ads/videos", "video");
+        const videoAsset = await uploadFileDirectToR2(videoFile, "ads/videos", "video", { signal: uploadController.signal });
         if (videoAsset) uploadedVideos.push(videoAsset);
       }
+
+      if (uploadController.signal.aborted) return;
 
       const payload = {
         campaignId: activeCampaign._id,
@@ -236,30 +329,20 @@ const Ads = () => {
             ? "Ad saved as a draft. Video is processing; publish it from the folder when it is ready."
             : "Ad Placement created!");
           setShowAdModal(false);
-          setImageFile(null);
+          setImageFiles([]);
           setVideoFile(null);
           setAdTouched({});
           setAdFieldErrors({});
-          setAdForm({
-            placement: "feed_native",
-            creativeFormat: "image_single",
-            headline: "",
-            bodyText: "",
-            ctaText: "Learn More",
-            linkUrl: "",
-            priority: "1",
-            pricePaid: "",
-            maxImpressions: "",
-            frequencyCap: "",
-            startDate: "",
-            endDate: "",
-          });
+          setAdForm(CREATE_AD_DEFAULTS);
         },
         onError: (err) => toast.error(err?.userMessage || err?.response?.data?.message || err?.message || "Failed to create ad placement"),
       });
     } catch (err) {
-      toast.error(err?.userMessage || err?.response?.data?.message || err?.message || "Failed to upload ad media");
+      if (err?.code !== "ERR_CANCELED" && err?.name !== "CanceledError") {
+        toast.error(err?.userMessage || err?.response?.data?.message || err?.message || "Failed to upload ad media");
+      }
     } finally {
+      uploadControllerRef.current = null;
       setIsUploadingR2(false);
     }
   };
@@ -272,7 +355,7 @@ const Ads = () => {
     ? allAds.filter((ad) => String(ad.campaign?._id || ad.campaignId || ad.campaign || "") === String(activeCampaign._id))
     : [];
 
-  if (isLoadingCampaigns || isLoadingAds) {
+  if (!campaignsData && isLoadingCampaigns) {
     return (
       <div className="min-h-screen bg-gray-50 p-6">
         <div className="mx-auto max-w-7xl space-y-5 animate-pulse">
@@ -285,14 +368,14 @@ const Ads = () => {
               </div>
             ))}
           </div>
-          <p className="text-center text-sm font-semibold text-gray-500">Loading ad campaigns and creatives…</p>
+          <p className="text-center text-sm font-semibold text-gray-500">Loading campaigns…</p>
         </div>
       </div>
     );
   }
   const queryFailures = [
     campaignsQuery.isError && !campaignsData && `Campaigns request: ${campaignsQuery.error?.userMessage || campaignsQuery.error?.response?.data?.message || campaignsQuery.error?.message || "request failed"}`,
-    adsQuery.isError && !adsData && `Ads request: ${adsQuery.error?.userMessage || adsQuery.error?.response?.data?.message || adsQuery.error?.message || "request failed"}`,
+    activeCampaign && adsQuery.isError && !adsData && `Ads request: ${adsQuery.error?.userMessage || adsQuery.error?.response?.data?.message || adsQuery.error?.message || "request failed"}`,
   ].filter(Boolean);
   if (selectedAd) {
     const refreshedAd = allAds.find((ad) => ad._id === selectedAd._id) || selectedAd;
@@ -332,7 +415,7 @@ const Ads = () => {
           </div>
 
           <button
-            onClick={() => activeCampaign ? setShowAdModal(true) : setShowCampaignModal(true)}
+            onClick={() => activeCampaign ? openAdModal() : setShowCampaignModal(true)}
             className="bg-purple-600 text-white px-5 py-2.5 rounded-xl font-bold text-xs flex items-center gap-2 hover:bg-purple-700 shadow-md w-full sm:w-auto justify-center transition-colors"
           >
             <Plus size={16} /> {activeCampaign ? "Create Ad Placement" : "Create Campaign"}
@@ -369,7 +452,11 @@ const Ads = () => {
         {/* Detail View: Ads inside Active Campaign */}
         {activeCampaign && (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5 sm:gap-8">
-            {campaignAds.length === 0 && <div className="col-span-full text-center text-gray-500 font-bold py-10">No ads in this campaign yet. Create one!</div>}
+            {isLoadingAds && !adsData ? (
+              <div className="col-span-full rounded-xl border bg-white p-8 text-center text-sm font-semibold text-gray-500">Loading this campaign’s ads…</div>
+            ) : campaignAds.length === 0 ? (
+              <div className="col-span-full text-center text-gray-500 font-bold py-10">No ads in this campaign yet. Create one!</div>
+            ) : null}
             {campaignAds.map((ad) => (
               <div
                 key={ad._id}
@@ -461,7 +548,7 @@ const Ads = () => {
           <div className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl p-6 max-h-[90vh] overflow-y-auto space-y-4">
             <div className="flex justify-between items-center border-b pb-3">
               <h2 className="text-xl font-bold">New Ad Placement</h2>
-              <button onClick={() => setShowAdModal(false)}><X size={20} /></button>
+              <button type="button" onClick={closeAdModal} disabled={createAdMutation.isPending} aria-label={isUploadingR2 ? "Cancel upload and discard ad draft" : "Close and discard ad draft"} title={createAdMutation.isPending ? "Ad is being saved" : isUploadingR2 ? "Cancel upload and discard draft" : "Close and discard draft"} className="rounded-lg p-1 text-gray-500 hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-40"><X size={20} /></button>
             </div>
 
             <RequiredNotice />
@@ -470,40 +557,40 @@ const Ads = () => {
               <FormField label="Placement Slot" required hint="Where this ad appears in the app">
                 <select name="placement" value={adForm.placement} onChange={handleAdChange}
                   className="w-full p-2.5 rounded-xl text-sm bg-white font-bold">
-                  {PLACEMENTS.map((p) => <option key={p} value={p}>{p}</option>)}
+                  {PLACEMENTS.map((p) => <option key={p} value={p}>{formatLabel(p)}</option>)}
                 </select>
               </FormField>
               <FormField label="Creative Format" required hint="Type of media this ad uses">
                 <select name="creativeFormat" value={adForm.creativeFormat} onChange={handleAdChange}
                   className="w-full p-2.5 rounded-xl text-sm bg-white font-bold">
                   <option value="image_single">Single Image</option>
-                  <option value="video">Video Reel</option>
+                  {!VIDEO_UNAVAILABLE_PLACEMENTS.has(adForm.placement) && <option value="video">Video</option>}
                   <option value="image_carousel">Carousel</option>
                   <option value="text_only">Text Only</option>
                 </select>
               </FormField>
             </div>
 
-            <FormField label="Headline" required
-              error={adFieldErrors.headline?.error} hint={adFieldErrors.headline?.hint || "Max 100 characters · e.g. Discover the Heart of Jhansi"}
+            <FormField label="Headline" required={requiredAdFields.has("headline")} optional={!requiredAdFields.has("headline")}
+              error={adFieldErrors.headline?.error} hint={adFieldErrors.headline?.hint || "Main message shown to the user"}
               touched={adTouched.headline} valid={adTouched.headline && !adFieldErrors.headline}>
               <input name="headline" placeholder="e.g. Discover the Heart of Jhansi"
                 value={adForm.headline} onChange={handleAdChange} onBlur={handleAdBlur}
                 className="w-full p-2.5 rounded-xl text-sm font-bold" />
             </FormField>
 
-            <FormField label="Body Text" optional hint="Supporting copy shown below the headline">
+            <FormField label="Body Text" required={requiredAdFields.has("bodyText")} optional={!requiredAdFields.has("bodyText")} hint="Supporting copy shown below the headline">
               <textarea name="bodyText" placeholder="Ad copy describing your promotion..."
                 value={adForm.bodyText} onChange={handleAdChange} rows={2}
                 className="w-full p-2.5 rounded-xl text-sm resize-none" />
             </FormField>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <FormField label="CTA Button Label" optional hint="e.g. Learn More, Book Now, Shop">
-                <input name="ctaText" placeholder="Learn More" defaultValue="Learn More"
+              <FormField label="CTA Button Label" required={requiredAdFields.has("ctaText")} optional={!requiredAdFields.has("ctaText")} hint="e.g. Learn More, Book Now, Shop">
+                <input name="ctaText" placeholder="Learn More" value={adForm.ctaText}
                   onChange={handleAdChange} className="w-full p-2.5 rounded-xl text-sm" />
               </FormField>
-              <FormField label="Target URL" optional
+              <FormField label="Target URL" required={requiredAdFields.has("linkUrl")} optional={!requiredAdFields.has("linkUrl")}
                 error={adFieldErrors.linkUrl?.error} hint={adFieldErrors.linkUrl?.hint || "e.g. https://your-destination.com"}
                 touched={adTouched.linkUrl} valid={adTouched.linkUrl && !adFieldErrors.linkUrl}>
                 <input name="linkUrl" placeholder="https://your-destination.com"
@@ -533,55 +620,73 @@ const Ads = () => {
               <FormField label="Priority Weight" optional
                 error={adFieldErrors.priority?.error} hint="Higher number = more often shown"
                 touched={adTouched.priority} valid={adTouched.priority && !adFieldErrors.priority}>
-                <input type="number" name="priority" placeholder="1" defaultValue="1"
+                <input type="number" name="priority" placeholder="1" value={adForm.priority}
                   onChange={handleAdChange} onBlur={handleAdBlur}
                   className="w-full p-2.5 rounded-xl text-sm font-mono" />
               </FormField>
               <FormField label="Price Paid (₹)" optional
                 error={adFieldErrors.pricePaid?.error} hint="e.g. 5000"
                 touched={adTouched.pricePaid} valid={adTouched.pricePaid && !adFieldErrors.pricePaid}>
-                <input type="number" name="pricePaid" placeholder="e.g. 5000"
+                <input type="number" name="pricePaid" placeholder="e.g. 5000" value={adForm.pricePaid}
                   onChange={handleAdChange} onBlur={handleAdBlur}
                   className="w-full p-2.5 rounded-xl text-sm font-mono" />
               </FormField>
               <FormField label="Max Impressions" optional
                 error={adFieldErrors.maxImpressions?.error} hint="e.g. 10000 total views"
                 touched={adTouched.maxImpressions} valid={adTouched.maxImpressions && !adFieldErrors.maxImpressions}>
-                <input type="number" name="maxImpressions" placeholder="e.g. 10000"
+                <input type="number" name="maxImpressions" placeholder="e.g. 10000" value={adForm.maxImpressions}
                   onChange={handleAdChange} onBlur={handleAdBlur}
                   className="w-full p-2.5 rounded-xl text-sm font-mono" />
               </FormField>
             </div>
 
-            <div className="border border-dashed p-4 rounded-xl text-center bg-gray-50">
-              <input type="file" accept="image/*" id="adImageFile" onChange={(e) => {
-                const f = e.target.files[0];
-                if (f) {
-                  const v = validateMediaType(f, "image");
-                  if (v !== true) return toast.error(v);
-                  setImageFile(f);
-                }
-              }} className="hidden" />
-              <label htmlFor="adImageFile" className="cursor-pointer text-xs font-bold text-purple-600 flex items-center justify-center gap-2">
-                <UploadCloud size={18} /> {imageFile ? imageFile.name : "Upload Banner Image"}
-              </label>
-            </div>
+            {["image_single", "image_carousel"].includes(adForm.creativeFormat) && (
+              <div className="space-y-3 rounded-xl border border-dashed bg-gray-50 p-4">
+                <input
+                  type="file"
+                  accept="image/*"
+                  multiple={adForm.creativeFormat === "image_carousel"}
+                  id="adImageFile"
+                  onChange={handleImageFilesChange}
+                  className="hidden"
+                />
+                <label htmlFor="adImageFile" className="flex cursor-pointer items-center justify-center gap-2 text-xs font-bold text-purple-700">
+                  <UploadCloud size={18} />
+                  {adForm.creativeFormat === "image_carousel"
+                    ? (imageFiles.length ? "Add carousel images" : "Choose 2–10 carousel images")
+                    : (imageFiles.length ? "Replace image" : "Choose one image")}
+                </label>
+                {imageFiles.length > 0 && (
+                  <ul className="space-y-2">
+                    {imageFiles.map((file, index) => (
+                      <li key={`${file.name}-${file.lastModified}-${index}`} className="flex items-center justify-between gap-3 rounded-lg bg-white px-3 py-2 text-xs text-gray-700">
+                        <span className="truncate">{file.name}</span>
+                        <button type="button" aria-label={`Remove ${file.name}`} onClick={() => { setImageFiles((files) => files.filter((_, fileIndex) => fileIndex !== index)); setAdFieldErrors((errors) => ({ ...errors, media: undefined })); }} className="shrink-0 rounded-md p-1 text-gray-500 hover:bg-red-50 hover:text-red-700">
+                          <X size={15} />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
 
             {adForm.creativeFormat === "video" && (
               <div className="border border-dashed p-4 rounded-xl text-center bg-purple-50">
-                <input type="file" accept="video/*" id="adVideoFile" onChange={(e) => {
-                  const f = e.target.files[0];
-                  if (f) {
-                    const v = validateMediaType(f, "video");
-                    if (v !== true) return toast.error(v);
-                    setVideoFile(f);
-                  }
-                }} className="hidden" />
+                <input type="file" accept="video/*" id="adVideoFile" onChange={handleVideoFileChange} className="hidden" />
                 <label htmlFor="adVideoFile" className="cursor-pointer text-xs font-bold text-purple-600 flex items-center justify-center gap-2">
-                  <Film size={18} /> {videoFile ? videoFile.name : "Upload Reel Video File *"}
+                  <Film size={18} /> {videoFile ? "Replace video" : "Choose one video"}
                 </label>
+                {videoFile && (
+                  <div className="mt-3 flex items-center justify-between gap-3 rounded-lg bg-white px-3 py-2 text-xs text-gray-700">
+                    <span className="truncate">{videoFile.name}</span>
+                    <button type="button" aria-label={`Remove ${videoFile.name}`} onClick={() => { setVideoFile(null); setAdFieldErrors((errors) => ({ ...errors, media: undefined })); }} className="shrink-0 rounded-md p-1 text-gray-500 hover:bg-red-50 hover:text-red-700"><X size={15} /></button>
+                  </div>
+                )}
               </div>
             )}
+
+            {adFieldErrors.media?.error && <p role="alert" className="text-xs font-semibold text-red-600">{adFieldErrors.media.error}</p>}
 
             {(createAdMutation.isPending || isUploadingR2) && (
               <UploadProgressBar isUploading={true} />
@@ -598,7 +703,7 @@ const Ads = () => {
                   <span>Uploading Ad Assets...</span>
                 </>
               ) : (
-                <span>Publish Ad Placement</span>
+                <span>{adForm.creativeFormat === "video" ? "Save Draft & Queue Video" : "Create Ad Placement"}</span>
               )}
             </button>
           </div>

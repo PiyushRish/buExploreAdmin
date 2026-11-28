@@ -9,7 +9,8 @@ const retryBackendRequest = async (request, onRetry, maxAttempts = 4) => {
       return await request();
     } catch (error) {
       const status = error.response?.status;
-      const canRetry = !status || status >= 500;
+      const isCancelled = error.code === "ERR_CANCELED" || error.name === "CanceledError";
+      const canRetry = !isCancelled && (!status || status >= 500);
       if (!canRetry || attempt >= maxAttempts - 1) throw error;
       onRetry?.(attempt + 1, error);
       await sleep(Math.min(1000 * (2 ** attempt), 8000));
@@ -26,7 +27,7 @@ const retryBackendRequest = async (request, onRetry, maxAttempts = 4) => {
  * @param {"image" | "video"} [mediaType="image"]
  * @returns {Promise<Object>} Verified R2 asset descriptor { url, public_id, storageProvider: "r2", key, mediaType }
  */
-const uploadFileDirectToR2Internal = async (file, category, mediaType = "image") => {
+const uploadFileDirectToR2Internal = async (file, category, mediaType = "image", { signal } = {}) => {
   if (!file) return null;
 
   // 1. Request short-lived presigned URL from backend
@@ -38,10 +39,11 @@ const uploadFileDirectToR2Internal = async (file, category, mediaType = "image")
         contentType: file.type || (mediaType === "video" ? "video/mp4" : "image/jpeg"),
         mediaType,
         category,
-      }, { skipErrorToast: true }),
+      }, { skipErrorToast: true, signal }),
       (attempt) => notifyUploadProgress({ active: true, status: `Backend temporarily unavailable. Retrying upload setup (${attempt}/3)...` })
     );
   } catch (error) {
+    if (error.code === "ERR_CANCELED" || error.name === "CanceledError") throw error;
     throw new Error(`Backend could not start the R2 upload: ${error.userMessage || error.response?.data?.message || error.message}`);
   }
 
@@ -55,6 +57,7 @@ const uploadFileDirectToR2Internal = async (file, category, mediaType = "image")
       headers: {
         "Content-Type": file.type || headers?.["Content-Type"] || "application/octet-stream",
       },
+      signal,
       onUploadProgress: (progressEvent) => {
         const total = progressEvent.total || file.size;
         const loaded = progressEvent.loaded || 0;
@@ -69,6 +72,7 @@ const uploadFileDirectToR2Internal = async (file, category, mediaType = "image")
       },
     });
   } catch (error) {
+    if (error.code === "ERR_CANCELED" || error.name === "CanceledError") throw error;
     const message = error.response
       ? `R2 rejected the direct upload (HTTP ${error.response.status}).`
       : "The browser could not reach Cloudflare R2. Check the R2 bucket CORS rule allows PUT from https://buexploreadminportal.netlify.app with the Content-Type header.";
@@ -96,10 +100,11 @@ const uploadFileDirectToR2Internal = async (file, category, mediaType = "image")
           key,
           mediaType,
           category,
-        }, { timeout: 30000, skipErrorToast: true }),
+        }, { timeout: 30000, skipErrorToast: true, signal }),
         (attempt) => notifyUploadProgress({ active: true, percent: 100, status: `R2 upload is complete. Retrying backend processing request (${attempt}/3)...` })
       );
     } catch (error) {
+      if (error.code === "ERR_CANCELED" || error.name === "CanceledError") throw error;
       throw new Error(`R2 received the video, but the backend could not queue processing: ${error.userMessage || error.response?.data?.message || error.message}`);
     }
 
@@ -137,10 +142,11 @@ const uploadFileDirectToR2Internal = async (file, category, mediaType = "image")
         key,
         mediaType,
         category,
-      }, { timeout: 30000, skipErrorToast: true }),
+      }, { timeout: 30000, skipErrorToast: true, signal }),
       (attempt) => notifyUploadProgress({ active: true, percent: 100, status: `Image upload is complete. Retrying backend verification (${attempt}/3)...` })
     );
   } catch (error) {
+    if (error.code === "ERR_CANCELED" || error.name === "CanceledError") throw error;
     throw new Error(`R2 upload finished, but the backend could not verify the image: ${error.userMessage || error.response?.data?.message || error.message}`);
   }
 
@@ -154,10 +160,14 @@ const uploadFileDirectToR2Internal = async (file, category, mediaType = "image")
   return completeRes.data?.data || completeRes.data;
 };
 
-export const uploadFileDirectToR2 = async (file, category, mediaType = "image") => {
+export const uploadFileDirectToR2 = async (file, category, mediaType = "image", options = {}) => {
   try {
-    return await uploadFileDirectToR2Internal(file, category, mediaType);
+    return await uploadFileDirectToR2Internal(file, category, mediaType, options);
   } catch (error) {
+    if (error.code === "ERR_CANCELED" || error.name === "CanceledError") {
+      notifyUploadProgress({ active: false });
+      throw error;
+    }
     // Every started upload must leave the global progress UI in a terminal state,
     // including presign, processing-queue, and polling failures.
     notifyUploadProgress({

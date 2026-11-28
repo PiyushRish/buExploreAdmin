@@ -4,26 +4,29 @@ import { getAds, getAdsByPlacement, getAdStats, getCampaigns } from "../api/ads.
 const retryAdsRequest = (failureCount, error) => {
   const status = error?.response?.status;
   if (status && status < 500) return false;
-  return failureCount < 5;
+  return failureCount < 1;
 };
 
-const retryDelay = (attempt) => Math.min(1000 * (2 ** attempt), 10000);
+const retryDelay = () => 750;
 
 export const useCampaignsQuery = () => {
   return useQuery({
     queryKey: ["campaigns"],
     queryFn: getCampaigns,
-    staleTime: 60_000,
+    staleTime: 5 * 60_000,
+    gcTime: 15 * 60_000,
     retry: retryAdsRequest,
     retryDelay,
   });
 };
 
-export const useAdsQuery = () => {
+export const useAdsQuery = ({ enabled = true } = {}) => {
   return useQuery({
     queryKey: ["ads"],
     queryFn: getAds,
-    staleTime: 60_000,
+    enabled,
+    staleTime: 5 * 60_000,
+    gcTime: 15 * 60_000,
     refetchInterval: (query) => {
       const ads = query.state.data?.ads || [];
       const hasWorkInProgress = ads.some((ad) =>

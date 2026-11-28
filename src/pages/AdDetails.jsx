@@ -310,20 +310,17 @@ const AdDetails = ({ ad, onBack }) => {
                     <input type="file" className="hidden" 
                       accept={isVideoFormat ? "video/*" : "image/*"} 
                       onChange={(e) => {
+                        const selectedFile = e.target.files?.[0];
+                        e.target.value = "";
+                        if (!selectedFile) return;
                         if (isVideoFormat) {
-                          const f = e.target.files[0];
-                          if (f) {
-                            const v = validateMediaType(f, "video");
-                            if (v !== true) return toast.error(v);
-                            setVideoFile(f);
-                          }
+                          const validation = validateMediaType(selectedFile, "video");
+                          if (validation !== true) return toast.error(validation);
+                          setVideoFile(selectedFile);
                         } else {
-                          const f = e.target.files[0];
-                          if (f) {
-                            const v = validateMediaType(f, "image");
-                            if (v !== true) return toast.error(v);
-                            setImageFile(f);
-                          }
+                          const validation = validateMediaType(selectedFile, "image");
+                          if (validation !== true) return toast.error(validation);
+                          setImageFile(selectedFile);
                         }
                       }} 
                     />
