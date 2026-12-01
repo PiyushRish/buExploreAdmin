@@ -20,7 +20,6 @@ import {
   Play,
   Save,
   Eye,
-  Loader2,
   Lock,
   Unlock,
 } from "lucide-react";
@@ -31,7 +30,7 @@ import {
   hardDeleteSurpriseEvent,
 } from "../api/surpriseEvents.api";
 import toast from "react-hot-toast";
-import UploadProgressBar from "./UploadProgressBar";
+import SurpriseEventUploadProgress from "./SurpriseEventUploadProgress.jsx";
 import { uploadMultipleFilesDirectToR2 } from "../utils/r2DirectUpload.js";
 
 const SurpriseEventDetailsModal = ({
@@ -45,6 +44,7 @@ const SurpriseEventDetailsModal = ({
   const [selectedVideoIdx, setSelectedVideoIdx] = useState(0);
   const [selectedPhotoIdx, setSelectedPhotoIdx] = useState(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(null);
 
   // Edit form state
   const [editForm, setEditForm] = useState({
@@ -84,6 +84,7 @@ const SurpriseEventDetailsModal = ({
 
   React.useEffect(() => {
     if (!event) return;
+    setUploadProgress(null);
     setEditForm({
       title: event.title || "",
       description: event.description || "",
@@ -221,6 +222,7 @@ const SurpriseEventDetailsModal = ({
   const handleSaveEdit = async (e) => {
     e.preventDefault();
     setIsSubmitting(true);
+    setUploadProgress({ phase: "preparing", percent: 0, message: "Preparing event update…" });
     try {
       const keptPhotos = (event.photos || []).filter(
         (p) => !removedPhotoIds.includes(p.public_id || p.key || p.url)
@@ -236,7 +238,8 @@ const SurpriseEventDetailsModal = ({
         uploadedNewPhotos = await uploadMultipleFilesDirectToR2(
           newPhotos,
           "events/surprise",
-          "image"
+          "image",
+          { sequential: true, suppressGlobalProgress: true, onProgress: (event) => setUploadProgress({ ...event, message: event.status }) }
         );
       }
 
@@ -244,7 +247,8 @@ const SurpriseEventDetailsModal = ({
         uploadedNewVideos = await uploadMultipleFilesDirectToR2(
           newVideos,
           "events/surprise",
-          "video"
+          "video",
+          { sequential: true, suppressGlobalProgress: true, onProgress: (event) => setUploadProgress({ ...event, message: event.status }) }
         );
       }
 
@@ -270,11 +274,13 @@ const SurpriseEventDetailsModal = ({
         videos: [...keptVideos, ...uploadedNewVideos],
       };
 
+      setUploadProgress({ phase: "saving", percent: 100, message: "Saving event details. Uploaded videos will process in the background." });
       await updateSurpriseEvent(event._id, payload);
       toast.success("Surprise event details updated successfully!");
       setMode("view");
       onUpdated();
     } catch (err) {
+      setUploadProgress({ phase: "error", message: err?.response?.data?.message || err.message || "The event could not be updated." });
       toast.error(err?.response?.data?.message || "Failed to update event");
     } finally {
       setIsSubmitting(false);
@@ -637,7 +643,6 @@ const SurpriseEventDetailsModal = ({
                EDIT DETAILS MODE
                ══════════════════════════════════════════════ */
             <form onSubmit={handleSaveEdit} className="space-y-6">
-              {isSubmitting && <UploadProgressBar isUploading={isSubmitting} className="mb-4" />}
               {/* Basic Fields */}
               <div className="bg-slate-50/60 border border-slate-200 rounded-2xl p-5 space-y-4">
                 <h4 className="text-xs font-black uppercase tracking-wider text-slate-600 flex items-center gap-2">
@@ -1025,7 +1030,7 @@ const SurpriseEventDetailsModal = ({
                   <input
                     type="file"
                     multiple
-                    accept="video/*"
+                    accept=".mp4,.mov,.avi,.mkv,.webm,video/mp4,video/quicktime,video/x-msvideo,video/x-matroska,video/webm"
                     onChange={(e) => setNewVideos(e.target.files)}
                     className="text-xs text-slate-500 file:mr-3 file:py-1.5 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-indigo-100 file:text-indigo-700 hover:file:bg-indigo-200 cursor-pointer"
                   />
@@ -1034,7 +1039,7 @@ const SurpriseEventDetailsModal = ({
 
               {/* Submit Buttons */}
               <div className="flex flex-col gap-3 pt-4 border-t border-slate-200">
-                <UploadProgressBar isUploading={isSubmitting} />
+                {uploadProgress && (isSubmitting || uploadProgress.phase === "error") && <SurpriseEventUploadProgress progress={uploadProgress} />}
                 <div className="flex justify-end gap-3">
                   <button
                     type="button"
@@ -1050,10 +1055,7 @@ const SurpriseEventDetailsModal = ({
                     className="px-6 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-bold text-sm shadow-md flex items-center gap-2 transition disabled:opacity-50"
                   >
                     {isSubmitting ? (
-                      <>
-                        <Loader2 size={16} className="animate-spin" />
-                        <span>Uploading & Saving...</span>
-                      </>
+                      <span>Uploading & Saving...</span>
                     ) : (
                       <>
                         <Save size={16} />

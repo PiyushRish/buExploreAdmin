@@ -27,7 +27,7 @@ import toast from "react-hot-toast";
 import NotificationDraftSection from "../components/NotificationDraftSection.jsx";
 import { useNotificationDraft } from "../utils/useNotificationDraft.js";
 import SurpriseEventDetailsModal from "../components/SurpriseEventDetailsModal.jsx";
-import UploadProgressBar from "../components/UploadProgressBar.jsx";
+import SurpriseEventUploadProgress from "../components/SurpriseEventUploadProgress.jsx";
 import { uploadMultipleFilesDirectToR2 } from "../utils/r2DirectUpload.js";
 
 const SurpriseEventsPage = () => {
@@ -35,6 +35,7 @@ const SurpriseEventsPage = () => {
   const [loading, setLoading] = useState(true);
   const [showAddModal, setShowAddModal] = useState(false);
   const [isPublishing, setIsPublishing] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(null);
   const [selectedEvent, setSelectedEvent] = useState(null);
   const [filterTab, setFilterTab] = useState("active"); // "active" | "trash" | "all"
   const { notif, setNotif, sendIfEnabled, resetNotif } = useNotificationDraft("surprise_event");
@@ -112,6 +113,7 @@ const SurpriseEventsPage = () => {
   const handleCreate = async (e) => {
     e.preventDefault();
     setIsPublishing(true);
+    setUploadProgress({ phase: "preparing", percent: 0, message: "Preparing event submission…" });
     try {
       let uploadedPhotoAssets = [];
       let uploadedVideoAssets = [];
@@ -120,7 +122,8 @@ const SurpriseEventsPage = () => {
         uploadedPhotoAssets = await uploadMultipleFilesDirectToR2(
           formData.photos,
           "events/surprise",
-          "image"
+          "image",
+          { sequential: true, suppressGlobalProgress: true, onProgress: (event) => setUploadProgress({ ...event, message: event.status }) }
         );
       }
 
@@ -128,7 +131,8 @@ const SurpriseEventsPage = () => {
         uploadedVideoAssets = await uploadMultipleFilesDirectToR2(
           formData.videos,
           "events/surprise",
-          "video"
+          "video",
+          { sequential: true, suppressGlobalProgress: true, onProgress: (event) => setUploadProgress({ ...event, message: event.status }) }
         );
       }
 
@@ -152,6 +156,7 @@ const SurpriseEventsPage = () => {
         videos: uploadedVideoAssets,
       };
 
+      setUploadProgress({ phase: "saving", percent: 100, message: "Saving event details. Uploaded videos will process in the background." });
       const res = await addSurpriseEvent(payload);
       const createdEvent = res?.event || res?.data || res;
       const videoProcessing = (createdEvent?.videos || uploadedVideoAssets).some((video) =>
@@ -174,7 +179,9 @@ const SurpriseEventsPage = () => {
       ]);
       fetchEvents();
     } catch (err) {
-      toast.error(err.response?.data?.message || "Failed to publish event");
+      const message = err.response?.data?.message || err.message || "The event could not be saved.";
+      setUploadProgress({ phase: "error", message });
+      toast.error(message);
     } finally {
       setIsPublishing(false);
     }
@@ -232,7 +239,7 @@ const SurpriseEventsPage = () => {
             <RefreshCw size={18} />
           </button>
           <button
-            onClick={() => setShowAddModal(true)}
+            onClick={() => { setUploadProgress(null); setShowAddModal(true); }}
             className="flex items-center gap-2 px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-xl text-sm font-semibold shadow-md transition"
           >
             <Plus size={18} />
@@ -458,7 +465,8 @@ const SurpriseEventsPage = () => {
                 </div>
               </div>
               <button
-                onClick={() => setShowAddModal(false)}
+                onClick={() => { setUploadProgress(null); setShowAddModal(false); }}
+                disabled={isPublishing}
                 className="p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-xl transition"
               >
                 <X size={20} />
@@ -468,7 +476,6 @@ const SurpriseEventsPage = () => {
             {/* Scrollable Form Body */}
             <form onSubmit={handleCreate} className="flex-1 flex flex-col overflow-hidden">
               <div className="p-6 sm:p-8 space-y-6 overflow-y-auto flex-1">
-                {isPublishing && <UploadProgressBar isUploading={isPublishing} className="mb-4" />}
                 {/* SECTION 1: Event Essentials */}
                 <div className="bg-slate-50/60 border border-slate-200/80 rounded-2xl p-5 space-y-4">
                   <h4 className="text-xs font-black uppercase tracking-wider text-slate-600 flex items-center gap-2">
@@ -734,7 +741,7 @@ const SurpriseEventsPage = () => {
                       <input
                         type="file"
                         multiple
-                        accept="video/*"
+                        accept=".mp4,.mov,.avi,.mkv,.webm,video/mp4,video/quicktime,video/x-msvideo,video/x-matroska,video/webm"
                         id="surpriseEventVideos"
                         onChange={(e) => setFormData({ ...formData, videos: e.target.files })}
                         className="hidden"
@@ -770,39 +777,34 @@ const SurpriseEventsPage = () => {
                   onChange={setNotif}
                 />
 
-                {isPublishing && (
-                  <div className="pt-2">
-                    <UploadProgressBar isUploading={isPublishing} />
-                  </div>
-                )}
               </div>
 
               {/* Sticky Footer */}
-              <div className="sticky bottom-0 z-20 flex justify-between items-center px-6 py-4 bg-white/95 backdrop-blur border-t border-slate-100 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setShowAddModal(false)}
-                  disabled={isPublishing}
-                  className="px-5 py-2.5 border border-slate-200 rounded-xl text-slate-600 font-bold hover:bg-slate-50 text-sm transition disabled:opacity-50"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={isPublishing}
-                  className="px-6 py-2.5 bg-purple-600 hover:bg-purple-700 active:scale-98 text-white font-bold rounded-xl text-sm shadow-md transition disabled:bg-purple-300 flex items-center gap-2 cursor-pointer"
-                >
-                  {isPublishing ? (
-                    <>
-                      <Loader2 size={16} className="animate-spin" />
-                      <span>Publishing Event Assets...</span>
-                    </>
-                  ) : (
-                    <>
-                      <Sparkles size={16} /> <span>Publish Surprise Event</span>
-                    </>
-                  )}
-                </button>
+              <div className="sticky bottom-0 z-20 flex flex-col gap-3 px-6 py-4 bg-white/95 backdrop-blur border-t border-slate-100 shrink-0">
+                {(isPublishing || uploadProgress?.phase === "error") && <SurpriseEventUploadProgress progress={uploadProgress} />}
+                <div className="flex justify-between items-center">
+                  <button
+                    type="button"
+                    onClick={() => { setUploadProgress(null); setShowAddModal(false); }}
+                    disabled={isPublishing}
+                    className="px-5 py-2.5 border border-slate-200 rounded-xl text-slate-600 font-bold hover:bg-slate-50 text-sm transition disabled:opacity-50"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={isPublishing}
+                    className="px-6 py-2.5 bg-purple-600 hover:bg-purple-700 active:scale-98 text-white font-bold rounded-xl text-sm shadow-md transition disabled:bg-purple-300 flex items-center gap-2 cursor-pointer"
+                  >
+                    {isPublishing ? (
+                      <span>Uploading Event Media...</span>
+                    ) : (
+                      <>
+                        <Sparkles size={16} /> <span>Publish Surprise Event</span>
+                      </>
+                    )}
+                  </button>
+                </div>
               </div>
             </form>
           </div>
