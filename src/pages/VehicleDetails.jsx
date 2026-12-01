@@ -6,6 +6,7 @@ import toast from "react-hot-toast";
 import { validateMediaType } from "../utils/validators.js";
 import UploadProgressBar from "../components/UploadProgressBar.jsx";
 import { uploadMultipleFilesDirectToR2 } from "../utils/r2DirectUpload.js";
+import ServiceVideoField from "../components/ServiceVideoField.jsx";
 
 const VehicleDetails = () => {
   const { clickedPlace: vehicle, setClickedPlaceHandler } = useContext(PlaceContext);
@@ -13,10 +14,13 @@ const VehicleDetails = () => {
   const [data, setData] = useState({});
   const [isEditing, setIsEditing] = useState(false);
   const [newPhotoFiles, setNewPhotoFiles] = useState([]);
+  const [newVideoFiles, setNewVideoFiles] = useState([]);
+  const [existingVideos, setExistingVideos] = useState([]);
   const [isUploadingR2, setIsUploadingR2] = useState(false);
 
   useEffect(() => {
     if (vehicle) {
+      setExistingVideos(Array.isArray(vehicle.videos) ? vehicle.videos : []);
       setData({
         ...vehicle,
         contactPhone: vehicle?.contact?.phone || "",
@@ -42,6 +46,11 @@ const VehicleDetails = () => {
         setIsUploadingR2(true);
         newlyUploadedR2 = await uploadMultipleFilesDirectToR2(newPhotoFiles, "services/vehicles", "image");
       }
+      const newlyUploadedVideos = newVideoFiles.length
+        ? await uploadMultipleFilesDirectToR2(newVideoFiles, "services/vehicles", "video")
+        : [];
+      const nextPhotos = [...(vehicle.photos || []), ...newlyUploadedR2];
+      const nextVideos = [...existingVideos, ...newlyUploadedVideos];
 
       const payload = {
         title: data.title,
@@ -59,14 +68,18 @@ const VehicleDetails = () => {
             website: data.contactWebsite
           }
         } : {}),
-        photos: [...(vehicle.photos || []), ...newlyUploadedR2],
+        photos: nextPhotos,
+        videos: nextVideos,
       };
 
       const targetId = vehicle.service?._id || vehicle._id;
       await updateMutation.mutateAsync({ id: targetId, formData: payload });
       toast.success("Vehicle updated successfully!");
       setIsEditing(false);
+      setData((current) => ({ ...current, photos: nextPhotos }));
+      setExistingVideos(nextVideos);
       setNewPhotoFiles([]);
+      setNewVideoFiles([]);
       setIsUploadingR2(false);
     } catch(err) {
       setIsUploadingR2(false);
@@ -85,7 +98,7 @@ const VehicleDetails = () => {
     }
   };
 
-  const displayImages = vehicle?.photos || [];
+  const displayImages = data?.photos || vehicle?.photos || [];
 
   return (
     <div className="flex h-screen bg-gray-50 overflow-hidden font-sans">
@@ -213,6 +226,15 @@ const VehicleDetails = () => {
             </div>
 
             <div className="space-y-4">
+              <ServiceVideoField
+                id="vehicle-video-edit"
+                files={newVideoFiles}
+                onFilesChange={setNewVideoFiles}
+                existingVideos={existingVideos}
+                onRemoveExisting={(index) => setExistingVideos((current) => current.filter((_, i) => i !== index))}
+                disabled={!isEditing || isUploadingR2}
+                label="Vehicle videos"
+              />
               <div>
                  <h4 className="text-sm font-bold text-gray-800 mb-2">Display Photos</h4>
                  <div className="grid grid-cols-3 gap-3">

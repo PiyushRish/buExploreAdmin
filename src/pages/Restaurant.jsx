@@ -12,6 +12,7 @@ import NotificationDraftSection from "../components/NotificationDraftSection.jsx
 import { useNotificationDraft } from "../utils/useNotificationDraft.js";
 import UploadProgressBar from "../components/UploadProgressBar.jsx";
 import { uploadMultipleFilesDirectToR2 } from "../utils/r2DirectUpload.js";
+import ServiceVideoField from "../components/ServiceVideoField.jsx";
 
 const RestaurantCard = ({ restaurant }) => {
   const { setClickedPlaceHandler } = useContext(PlaceContext);
@@ -55,6 +56,7 @@ const Restaurants = () => {
   });
   
   const [photoFiles, setPhotoFiles] = useState([]);
+  const [videoFiles, setVideoFiles] = useState([]);
   const [isUploadingR2, setIsUploadingR2] = useState(false);
 
   const RULES = {
@@ -118,6 +120,9 @@ const Restaurants = () => {
     try {
       setIsUploadingR2(true);
       const uploadedPhotos = await uploadMultipleFilesDirectToR2(photoFiles, "services/restaurants", "image");
+      const uploadedVideos = videoFiles.length
+        ? await uploadMultipleFilesDirectToR2(videoFiles, "services/restaurants", "video")
+        : [];
 
       const payload = {
         title: form.title,
@@ -134,6 +139,7 @@ const Restaurants = () => {
         },
         cuisine: form.cuisine ? form.cuisine.split(',').map(i=>i.trim()).filter(Boolean) : [],
         photos: uploadedPhotos,
+        videos: uploadedVideos,
       };
 
       const result = await addRestaurantMutation.mutateAsync(payload);
@@ -141,6 +147,7 @@ const Restaurants = () => {
       toast.success("Restaurant added successfully!");
       setShowModal(false);
       setPhotoFiles([]);
+      setVideoFiles([]);
       setForm({ title: "", location: "", subCategory: "Restaurants", rating: "", timings: "", averageCost: "", phone: "", email: "", website: "", description: "", cuisine: "" });
       setTouched({});
       setFieldErrors({});
@@ -328,6 +335,8 @@ const Restaurants = () => {
                   </label>
                 </div>
               </div>
+
+              <ServiceVideoField id="restaurant-video-upload" files={videoFiles} onFilesChange={setVideoFiles} label="Restaurant videos" />
 
               {/* SECTION 6: Push Notification Broadcast */}
               <NotificationDraftSection

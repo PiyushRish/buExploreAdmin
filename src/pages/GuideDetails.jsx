@@ -5,6 +5,7 @@ import { validateMediaType } from "../utils/validators.js";
 import { useUpdateGuideMutation, useDeleteGuideMutation } from "../mutations/guideMutation";
 import UploadProgressBar from "../components/UploadProgressBar.jsx";
 import { uploadMultipleFilesDirectToR2 } from "../utils/r2DirectUpload.js";
+import ServiceVideoField from "../components/ServiceVideoField.jsx";
 
 const getImageUrl = (photo) => {
   if (!photo) return "";
@@ -16,6 +17,8 @@ const GuideDetails = ({ guide, setSelectedGuide }) => {
   const [data, setData] = useState({});
   const [isEditing, setIsEditing] = useState(false);
   const [newPhotoFiles, setNewPhotoFiles] = useState([]);
+  const [newVideoFiles, setNewVideoFiles] = useState([]);
+  const [existingVideos, setExistingVideos] = useState([]);
   const [isUploadingR2, setIsUploadingR2] = useState(false);
 
   const updateMutation = useUpdateGuideMutation();
@@ -23,6 +26,7 @@ const GuideDetails = ({ guide, setSelectedGuide }) => {
 
   useEffect(() => {
     if (guide) {
+      setExistingVideos(Array.isArray(guide.videos) ? guide.videos : []);
       setData({
         ...guide,
         contactPhone: guide?.contact?.phone || "",
@@ -45,6 +49,11 @@ const GuideDetails = ({ guide, setSelectedGuide }) => {
         setIsUploadingR2(true);
         newlyUploadedR2 = await uploadMultipleFilesDirectToR2(newPhotoFiles, "services/guides", "image");
       }
+      const newlyUploadedVideos = newVideoFiles.length
+        ? await uploadMultipleFilesDirectToR2(newVideoFiles, "services/guides", "video")
+        : [];
+      const nextPhotos = [...(guide.photos || []), ...newlyUploadedR2];
+      const nextVideos = [...existingVideos, ...newlyUploadedVideos];
 
       const payload = {
         title: data.title,
@@ -65,14 +74,18 @@ const GuideDetails = ({ guide, setSelectedGuide }) => {
         ...(data.parsedSpeciality ? {
           speciality: data.parsedSpeciality.split(',').map(i=>i.trim()).filter(Boolean)
         } : {}),
-        photos: [...(guide.photos || []), ...newlyUploadedR2],
+        photos: nextPhotos,
+        videos: nextVideos,
       };
 
       const targetId = guide.service?._id || guide._id;
       await updateMutation.mutateAsync({ guideId: targetId, guideData: payload });
       toast.success("Profile updated!");
       setIsEditing(false);
+      setData((current) => ({ ...current, photos: nextPhotos }));
+      setExistingVideos(nextVideos);
       setNewPhotoFiles([]);
+      setNewVideoFiles([]);
       setIsUploadingR2(false);
     } catch(err) {
       setIsUploadingR2(false);
@@ -91,7 +104,7 @@ const GuideDetails = ({ guide, setSelectedGuide }) => {
     }
   };
 
-  const displayImages = guide?.photos || [];
+  const displayImages = data?.photos || guide?.photos || [];
 
   return (
     <div className="flex h-screen bg-gray-50 overflow-hidden font-sans">
@@ -222,6 +235,15 @@ const GuideDetails = ({ guide, setSelectedGuide }) => {
             </div>
 
             <div className="space-y-4">
+              <ServiceVideoField
+                id="guide-video-edit"
+                files={newVideoFiles}
+                onFilesChange={setNewVideoFiles}
+                existingVideos={existingVideos}
+                onRemoveExisting={(index) => setExistingVideos((current) => current.filter((_, i) => i !== index))}
+                disabled={!isEditing || isUploadingR2}
+                label="Guide videos"
+              />
               <div>
                  <h4 className="text-sm font-bold text-gray-800 mb-2">Display Photos</h4>
                  <div className="grid grid-cols-3 gap-3">

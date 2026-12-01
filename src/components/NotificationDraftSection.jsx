@@ -85,7 +85,7 @@ export const DEFAULT_NOTIF = {
 };
 
 // ─── Component ────────────────────────────────────────────────────────────────
-const NotificationDraftSection = ({ entityName, serviceType, value, onChange }) => {
+const NotificationDraftSection = ({ entityName, serviceType, value, onChange, activationMode = false }) => {
   const serviceLabel = SERVICE_LABELS[serviceType] || "Service";
 
   const generate = () => {
@@ -125,7 +125,7 @@ const NotificationDraftSection = ({ entityName, serviceType, value, onChange }) 
               Notification for this {serviceLabel}
             </span>
             <p className="text-[11px] text-slate-500 font-medium">
-              Toggle broadcast when publishing
+              {activationMode ? "Choose whether to notify users when this event goes live" : "Toggle broadcast when publishing"}
             </p>
           </div>
         </div>
@@ -137,7 +137,9 @@ const NotificationDraftSection = ({ entityName, serviceType, value, onChange }) 
               {isEnabled ? "In-App + FCM Push Enabled" : "Push Notification Disabled"}
             </span>
             <span className="text-[10px] font-semibold text-slate-400">
-              {isEnabled ? "Will broadcast via Socket & FCM to all tourists" : "Silent creation (No alert)"}
+              {isEnabled
+                ? activationMode ? "Will send after activation" : "Will broadcast via Socket & FCM to all tourists"
+                : activationMode ? "Activation will be silent" : "Silent creation (No alert)"}
             </span>
           </div>
 
@@ -180,7 +182,7 @@ const NotificationDraftSection = ({ entityName, serviceType, value, onChange }) 
         <div className="text-[11px] text-slate-500 bg-white p-3 rounded-xl border border-dashed border-slate-200 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <span className="font-bold text-slate-700">🔕 Notification slider is OFF.</span>
-            <span>Saving this {serviceLabel.toLowerCase()} will NOT trigger any notifications.</span>
+            <span>{activationMode ? "Activating this event will not send a notification." : `Saving this ${serviceLabel.toLowerCase()} will NOT trigger any notifications.`}</span>
           </div>
           <span className="text-[10px] text-indigo-600 font-bold">Slide toggle to enable ➔</span>
         </div>
@@ -191,7 +193,7 @@ const NotificationDraftSection = ({ entityName, serviceType, value, onChange }) 
         <div className="space-y-2.5 pt-1">
           <div className="flex items-center justify-between text-[10px] text-blue-700 font-semibold bg-blue-100/70 px-2.5 py-1.5 rounded-xl">
             <span>⏱️ Delivery: In-App (Socket + DB) &amp; FCM Push simultaneously</span>
-            <span className="text-emerald-700 font-bold">● Broadcasts instantly on save</span>
+            <span className="text-emerald-700 font-bold">● {activationMode ? "Broadcasts after activation" : "Broadcasts instantly on save"}</span>
           </div>
 
           <div>

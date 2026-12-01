@@ -31,7 +31,10 @@ import {
 } from "../api/surpriseEvents.api";
 import toast from "react-hot-toast";
 import SurpriseEventUploadProgress from "./SurpriseEventUploadProgress.jsx";
+import NotificationDraftSection from "./NotificationDraftSection.jsx";
 import { uploadMultipleFilesDirectToR2 } from "../utils/r2DirectUpload.js";
+import { useNotificationDraft } from "../utils/useNotificationDraft.js";
+import { AdVideoPreview } from "./AdMediaPreview.jsx";
 
 const SurpriseEventDetailsModal = ({
   event,
@@ -45,6 +48,8 @@ const SurpriseEventDetailsModal = ({
   const [selectedPhotoIdx, setSelectedPhotoIdx] = useState(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(null);
+  const [showActivationModal, setShowActivationModal] = useState(false);
+  const { notif: activationNotif, setNotif: setActivationNotif, sendIfEnabled: sendActivationNotification } = useNotificationDraft("surprise_event");
 
   // Edit form state
   const [editForm, setEditForm] = useState({
@@ -85,6 +90,14 @@ const SurpriseEventDetailsModal = ({
   React.useEffect(() => {
     if (!event) return;
     setUploadProgress(null);
+    setShowActivationModal(false);
+    setActivationNotif({ title: "", message: "", send: false });
+    setSelectedVideoIdx(0);
+    setSelectedPhotoIdx(0);
+    setRemovedPhotoIds([]);
+    setRemovedVideoIds([]);
+    setNewPhotos(null);
+    setNewVideos(null);
     setEditForm({
       title: event.title || "",
       description: event.description || "",
@@ -114,7 +127,9 @@ const SurpriseEventDetailsModal = ({
             { key: "organizer", value: "City Culture Club" },
           ]
     );
-  }, [event]);
+    // Same-event refreshes must not overwrite edits or the activation choice.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [event?._id, isOpen, setActivationNotif]);
 
   const handleAddCustomVariable = (key = "", value = "") => {
     setCustomVariables((prev) => [
@@ -148,15 +163,38 @@ const SurpriseEventDetailsModal = ({
       toast.error("Wait for every video to finish processing before publishing this event.");
       return;
     }
+    if (newActive) {
+      setShowActivationModal(true);
+      return;
+    }
     setIsSubmitting(true);
-    const statusText = newActive ? "Live (Public on Mobile App)" : "Private / Offline (Hidden from Users)";
     try {
       await updateSurpriseEvent(event._id, { isActive: newActive });
-      toast.success(`Event is now ${statusText}!`);
+      toast.success("Event is now paused and hidden from users.");
       onUpdated();
       setEditForm((prev) => ({ ...prev, isActive: newActive }));
     } catch (err) {
       toast.error(err?.response?.data?.message || "Failed to update event status");
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const confirmActivation = async () => {
+    if (hasUnreadyVideos) {
+      toast.error("Wait for every video to finish processing before publishing this event.");
+      return;
+    }
+    setIsSubmitting(true);
+    try {
+      await updateSurpriseEvent(event._id, { isActive: true });
+      setEditForm((prev) => ({ ...prev, isActive: true }));
+      setShowActivationModal(false);
+      toast.success("Surprise event is now live.");
+      await sendActivationNotification({ serviceId: event._id });
+      onUpdated();
+    } catch (err) {
+      toast.error(err?.response?.data?.message || "Failed to activate event");
     } finally {
       setIsSubmitting(false);
     }
@@ -201,14 +239,14 @@ const SurpriseEventDetailsModal = ({
   // Hard delete handler
   const handleHardDelete = async () => {
     const confirmed = window.confirm(
-      `⚠️ PERMANENT DELETION WARNING:\n\nAre you absolutely sure you want to permanently delete "${event.title}"?\n\nThis will completely remove the record from the database and delete all photos and videos from Cloudinary. This action CANNOT be undone!`
+        `⚠️ PERMANENT DELETION WARNING:\n\nAre you absolutely sure you want to permanently delete "${event.title}"?\n\nThis will permanently remove the record and its photos and videos from R2. This action CANNOT be undone!`
     );
     if (!confirmed) return;
 
     setIsSubmitting(true);
     try {
       await hardDeleteSurpriseEvent(event._id);
-      toast.success("Event permanently deleted from DB & Cloudinary.");
+      toast.success("Event permanently deleted with its R2 media.");
       onDeleted();
       onClose();
     } catch (err) {
@@ -267,7 +305,7 @@ const SurpriseEventDetailsModal = ({
         location: editForm.location,
         eventType: editForm.eventType,
         eventDate: editForm.eventDate,
-        endDate: editForm.endDate || undefined,
+        endDate: editForm.endDate || null,
         isActive: editForm.isActive,
         dynamicMetadata,
         photos: [...keptPhotos, ...uploadedNewPhotos],
@@ -323,7 +361,7 @@ const SurpriseEventDetailsModal = ({
                   </span>
                 ) : (
                   <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase bg-amber-100 text-amber-700 flex items-center gap-1 border border-amber-200">
-                    🔒 Private / Offline
+                    🔒 Paused
                   </span>
                 )}
 
@@ -470,11 +508,9 @@ const SurpriseEventDetailsModal = ({
                         </div>
                       )}
                       <div className="relative rounded-xl overflow-hidden bg-black aspect-video flex items-center justify-center">
-                        <video
+                        <AdVideoPreview
                           key={event.videos[selectedVideoIdx]?.url}
-                          src={event.videos[selectedVideoIdx]?.url}
-                          controls
-                          playsInline
+                          media={event.videos[selectedVideoIdx]}
                           className="w-full h-full max-h-72 object-contain"
                         />
                       </div>
@@ -771,10 +807,15 @@ const SurpriseEventDetailsModal = ({
                   <label className="block text-xs font-bold text-slate-700 mb-1.5">
                     Publication Status (Control Mobile App Visibility)
                   </label>
+                  {!event.isActive && (
+                    <p className="mb-2 text-[11px] font-medium text-amber-700">
+                      Publish this paused event from the Publish Live button. That opens the activation and notification choices.
+                    </p>
+                  )}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div
-                      onClick={() => setEditForm((prev) => ({ ...prev, isActive: true }))}
-                      className={`p-3 rounded-2xl border cursor-pointer transition flex flex-col justify-between ${
+                      onClick={() => event.isActive && setEditForm((prev) => ({ ...prev, isActive: true }))}
+                      className={`p-3 rounded-2xl border transition flex flex-col justify-between ${!event.isActive ? "cursor-not-allowed opacity-60" : "cursor-pointer"} ${
                         editForm.isActive
                           ? "bg-emerald-50 border-emerald-400 ring-2 ring-emerald-200"
                           : "bg-white border-slate-200 hover:bg-slate-50"
@@ -995,11 +1036,7 @@ const SurpriseEventDetailsModal = ({
                         key={video.public_id}
                         className="relative rounded-xl overflow-hidden bg-slate-900 border border-slate-800 p-2 flex flex-col justify-between"
                       >
-                        <video
-                          src={video.url}
-                          className="w-full h-24 object-contain rounded-lg bg-black"
-                          controls
-                        />
+                        <AdVideoPreview media={video} className="w-full h-24 object-contain rounded-lg bg-black" />
                         <div className="flex justify-between items-center pt-2">
                           <span className="text-[10px] text-slate-400 font-mono truncate max-w-[140px]">
                             {video.public_id}
@@ -1128,7 +1165,7 @@ const SurpriseEventDetailsModal = ({
               onClick={handleHardDelete}
               disabled={isSubmitting}
               className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-xs transition"
-              title="Permanently erase from DB and delete Cloudinary files"
+              title="Permanently erase the event and its R2 files"
             >
               <Trash2 size={13} />
               Permanent Delete (Hard)
@@ -1144,6 +1181,36 @@ const SurpriseEventDetailsModal = ({
           </button>
         </div>
       </div>
+      {showActivationModal && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-2xl rounded-2xl bg-white p-5 shadow-2xl sm:p-6">
+            <div className="mb-4 flex items-start justify-between gap-3">
+              <div>
+                <h3 className="text-lg font-black text-slate-900">Activate surprise event</h3>
+                <p className="mt-1 text-sm text-slate-600">“{event.title}” will become visible to app users.</p>
+              </div>
+              <button type="button" onClick={() => setShowActivationModal(false)} disabled={isSubmitting} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 disabled:opacity-50" aria-label="Close activation dialog">
+                <X size={18} />
+              </button>
+            </div>
+            <NotificationDraftSection
+              serviceType="surprise_event"
+              activationMode
+              entityName={event.title}
+              value={activationNotif}
+              onChange={setActivationNotif}
+            />
+            <div className="mt-5 flex justify-end gap-3">
+              <button type="button" onClick={() => setShowActivationModal(false)} disabled={isSubmitting} className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50">
+                Cancel
+              </button>
+              <button type="button" onClick={confirmActivation} disabled={isSubmitting || hasUnreadyVideos} className="rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50">
+                {isSubmitting ? "Activating…" : "Activate Event"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

@@ -6,6 +6,7 @@ import toast from "react-hot-toast";
 import { validateMediaType } from "../utils/validators.js";
 import UploadProgressBar from "../components/UploadProgressBar.jsx";
 import { uploadMultipleFilesDirectToR2 } from "../utils/r2DirectUpload.js";
+import ServiceVideoField from "../components/ServiceVideoField.jsx";
 
 const HotelDetails = () => {
   const { clickedPlace: hotel, setClickedPlaceHandler } = useContext(PlaceContext);
@@ -13,10 +14,13 @@ const HotelDetails = () => {
   const [data, setData] = useState({});
   const [isEditing, setIsEditing] = useState(false);
   const [newPhotoFiles, setNewPhotoFiles] = useState([]);
+  const [newVideoFiles, setNewVideoFiles] = useState([]);
+  const [existingVideos, setExistingVideos] = useState([]);
   const [isUploadingR2, setIsUploadingR2] = useState(false);
 
   useEffect(() => {
     if (hotel) {
+      setExistingVideos(Array.isArray(hotel.videos) ? hotel.videos : []);
       setData({
         ...hotel,
         contactPhone: hotel?.contact?.phone || "",
@@ -44,6 +48,11 @@ const HotelDetails = () => {
         setIsUploadingR2(true);
         newlyUploadedR2 = await uploadMultipleFilesDirectToR2(newPhotoFiles, "services/hotels", "image");
       }
+      const newlyUploadedVideos = newVideoFiles.length
+        ? await uploadMultipleFilesDirectToR2(newVideoFiles, "services/hotels", "video")
+        : [];
+      const nextPhotos = [...(hotel.photos || []), ...newlyUploadedR2];
+      const nextVideos = [...existingVideos, ...newlyUploadedVideos];
 
       const payload = {
         title: data.title,
@@ -66,14 +75,18 @@ const HotelDetails = () => {
         ...(data.parsedRoomTypes ? {
           roomTypes: data.parsedRoomTypes.split(',').map(i=>i.trim()).filter(Boolean)
         } : {}),
-        photos: [...(hotel.photos || []), ...newlyUploadedR2],
+        photos: nextPhotos,
+        videos: nextVideos,
       };
 
       const targetId = hotel.service?._id || hotel._id;
       await updateMutation.mutateAsync({ id: targetId, formData: payload });
       toast.success("Hotel updated successfully!");
       setIsEditing(false);
+      setData((current) => ({ ...current, photos: nextPhotos }));
+      setExistingVideos(nextVideos);
       setNewPhotoFiles([]);
+      setNewVideoFiles([]);
       setIsUploadingR2(false);
     } catch(err) {
       setIsUploadingR2(false);
@@ -92,7 +105,7 @@ const HotelDetails = () => {
     }
   };
 
-  const displayImages = hotel?.photos || [];
+  const displayImages = data?.photos || hotel?.photos || [];
 
   return (
     <div className="flex h-screen bg-gray-50 overflow-hidden font-sans">
@@ -223,6 +236,15 @@ const HotelDetails = () => {
             </div>
 
             <div className="space-y-4">
+              <ServiceVideoField
+                id="hotel-video-edit"
+                files={newVideoFiles}
+                onFilesChange={setNewVideoFiles}
+                existingVideos={existingVideos}
+                onRemoveExisting={(index) => setExistingVideos((current) => current.filter((_, i) => i !== index))}
+                disabled={!isEditing || isUploadingR2}
+                label="Property videos"
+              />
               <div>
                 <h4 className="text-sm font-bold text-gray-800 mb-1">Amenities (Comma separated)</h4>
                 <input name="parsedAmenities" value={data.parsedAmenities || ""} onChange={handleChange} disabled={!isEditing} className="w-full border-b p-1 bg-transparent outline-none"/>

@@ -12,6 +12,7 @@ import NotificationDraftSection from "../components/NotificationDraftSection.jsx
 import { useNotificationDraft } from "../utils/useNotificationDraft.js";
 import UploadProgressBar from "../components/UploadProgressBar.jsx";
 import { uploadMultipleFilesDirectToR2 } from "../utils/r2DirectUpload.js";
+import ServiceVideoField from "../components/ServiceVideoField.jsx";
 
 const getImageUrl = (photo) => {
   if (!photo) return "https://picsum.photos/400/400";
@@ -114,6 +115,7 @@ const Guide = () => {
     experienceYears: "",
   });
   const [guidePhotos, setGuidePhotos] = useState([]);
+  const [guideVideoFiles, setGuideVideoFiles] = useState([]);
 
   // Agency Form State
   const [agencyForm, setAgencyForm] = useState({
@@ -128,6 +130,7 @@ const Guide = () => {
     description: "",
   });
   const [agencyPhotos, setAgencyPhotos] = useState([]);
+  const [agencyVideoFiles, setAgencyVideoFiles] = useState([]);
   const [isAddingAgency, setIsAddingAgency] = useState(false);
   const [isUploadingAgencyR2, setIsUploadingAgencyR2] = useState(false);
   const [isUploadingGuideR2, setIsUploadingGuideR2] = useState(false);
@@ -141,6 +144,9 @@ const Guide = () => {
         setIsUploadingAgencyR2(true);
         uploadedAgencyPhotos = await uploadMultipleFilesDirectToR2(agencyPhotos, "services/agencies", "image");
       }
+      const uploadedAgencyVideos = agencyVideoFiles.length
+        ? await uploadMultipleFilesDirectToR2(agencyVideoFiles, "services/agencies", "video")
+        : [];
 
       const contact = { phone: agencyForm.phone, email: agencyForm.email, website: agencyForm.website };
       const openingHours = { open: agencyForm.openTime, close: agencyForm.closeTime, daysOpen: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] };
@@ -153,12 +159,14 @@ const Guide = () => {
         contact,
         openingHours,
         photos: uploadedAgencyPhotos,
+        videos: uploadedAgencyVideos,
       };
 
       await addAgency(payload);
       toast.success("Travel Agency created successfully!");
       setShowAgencyModal(false);
       setAgencyPhotos([]);
+      setAgencyVideoFiles([]);
       queryClient.invalidateQueries(["agencies"]);
       setIsUploadingAgencyR2(false);
     } catch (err) {
@@ -178,6 +186,9 @@ const Guide = () => {
     try {
       setIsUploadingGuideR2(true);
       const uploadedGuidePhotos = await uploadMultipleFilesDirectToR2(guidePhotos, "services/guides", "image");
+      const uploadedGuideVideos = guideVideoFiles.length
+        ? await uploadMultipleFilesDirectToR2(guideVideoFiles, "services/guides", "video")
+        : [];
 
       const payload = {
         title: guideForm.title,
@@ -194,6 +205,7 @@ const Guide = () => {
         languages: guideForm.languages ? guideForm.languages.split(",").map((s) => s.trim()).filter(Boolean) : [],
         speciality: guideForm.speciality ? guideForm.speciality.split(",").map((s) => s.trim()).filter(Boolean) : [],
         photos: uploadedGuidePhotos,
+        videos: uploadedGuideVideos,
       };
 
       const result = await addGuideMutation(payload);
@@ -201,6 +213,7 @@ const Guide = () => {
       toast.success("Guide profile created!");
       setShowGuideModal(false);
       setGuidePhotos([]);
+      setGuideVideoFiles([]);
       resetNotif();
       queryClient.invalidateQueries(["guides"]);
       setIsUploadingGuideR2(false);
@@ -442,6 +455,7 @@ const Guide = () => {
                     </label>
                   </div>
                 </div>
+                <ServiceVideoField id="agency-video-upload" files={agencyVideoFiles} onFilesChange={setAgencyVideoFiles} label="Agency videos" />
                 {isAddingAgency && (
                   <div className="pt-2">
                     <UploadProgressBar isUploading={isAddingAgency} />
@@ -669,6 +683,8 @@ const Guide = () => {
                   </label>
                 </div>
               </div>
+
+              <ServiceVideoField id="guide-video-upload" files={guideVideoFiles} onFilesChange={setGuideVideoFiles} label="Guide videos" />
 
               {/* SECTION 5: Push Notification Broadcast */}
               <NotificationDraftSection

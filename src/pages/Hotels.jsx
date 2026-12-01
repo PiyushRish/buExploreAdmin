@@ -12,6 +12,7 @@ import NotificationDraftSection from "../components/NotificationDraftSection.jsx
 import { useNotificationDraft } from "../utils/useNotificationDraft.js";
 import UploadProgressBar from "../components/UploadProgressBar.jsx";
 import { uploadMultipleFilesDirectToR2 } from "../utils/r2DirectUpload.js";
+import ServiceVideoField from "../components/ServiceVideoField.jsx";
 
 const HotelCard = ({ hotel }) => {
   const { setClickedPlaceHandler } = useContext(PlaceContext);
@@ -55,6 +56,7 @@ const Hotels = () => {
   });
   
   const [photoFiles, setPhotoFiles] = useState([]);
+  const [videoFiles, setVideoFiles] = useState([]);
   const [isUploadingR2, setIsUploadingR2] = useState(false);
 
   const RULES = {
@@ -119,6 +121,9 @@ const Hotels = () => {
     try {
       setIsUploadingR2(true);
       const uploadedPhotos = await uploadMultipleFilesDirectToR2(photoFiles, "services/hotels", "image");
+      const uploadedVideos = videoFiles.length
+        ? await uploadMultipleFilesDirectToR2(videoFiles, "services/hotels", "video")
+        : [];
 
       const payload = {
         title: form.title,
@@ -136,6 +141,7 @@ const Hotels = () => {
         amenities: form.amenities ? form.amenities.split(',').map(i=>i.trim()).filter(Boolean) : [],
         roomTypes: form.roomTypes ? form.roomTypes.split(',').map(i=>i.trim()).filter(Boolean) : [],
         photos: uploadedPhotos,
+        videos: uploadedVideos,
       };
 
       const result = await addHotelMutation.mutateAsync(payload);
@@ -143,6 +149,7 @@ const Hotels = () => {
       toast.success("Property added successfully!");
       setShowModal(false);
       setPhotoFiles([]);
+      setVideoFiles([]);
       setForm({ title: "", location: "", priceRange: "", subCategory: "Hotels", rating: "", distanceFromCenter: "", phone: "", email: "", website: "", description: "", amenities: "", roomTypes: "" });
       setTouched({});
       setFieldErrors({});
@@ -340,6 +347,8 @@ const Hotels = () => {
                   </label>
                 </div>
               </div>
+
+              <ServiceVideoField id="hotel-video-upload" files={videoFiles} onFilesChange={setVideoFiles} label="Property videos" />
 
               {/* SECTION 6: Push Notification Broadcast */}
               <NotificationDraftSection

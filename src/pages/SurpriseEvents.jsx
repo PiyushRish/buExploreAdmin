@@ -47,6 +47,7 @@ const SurpriseEventsPage = () => {
     location: "",
     eventType: "festival",
     eventDate: "",
+    endDate: "",
     photos: [],
     videos: [],
     entryFee: "Free",
@@ -151,6 +152,7 @@ const SurpriseEventsPage = () => {
         location: formData.location,
         eventType: formData.eventType,
         eventDate: formData.eventDate,
+        endDate: formData.endDate || null,
         dynamicMetadata,
         photos: uploadedPhotoAssets,
         videos: uploadedVideoAssets,
@@ -543,7 +545,7 @@ const SurpriseEventsPage = () => {
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-1 gap-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
                       <label className="block text-xs font-bold text-slate-700 mb-1">
                         Event Date <span className="text-red-500">*</span>
@@ -553,6 +555,16 @@ const SurpriseEventsPage = () => {
                         required
                         value={formData.eventDate}
                         onChange={(e) => setFormData({ ...formData, eventDate: e.target.value })}
+                        className="w-full px-3.5 py-2.5 rounded-xl text-sm border border-slate-200 bg-white focus:border-purple-500 focus:ring-2 focus:ring-purple-100 transition outline-hidden"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">Event End Date <span className="font-medium text-slate-400">(Optional)</span></label>
+                      <input
+                        type="date"
+                        min={formData.eventDate || undefined}
+                        value={formData.endDate}
+                        onChange={(e) => setFormData({ ...formData, endDate: e.target.value })}
                         className="w-full px-3.5 py-2.5 rounded-xl text-sm border border-slate-200 bg-white focus:border-purple-500 focus:ring-2 focus:ring-purple-100 transition outline-hidden"
                       />
                     </div>

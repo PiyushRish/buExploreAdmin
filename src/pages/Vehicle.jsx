@@ -12,6 +12,7 @@ import NotificationDraftSection from "../components/NotificationDraftSection.jsx
 import { useNotificationDraft } from "../utils/useNotificationDraft.js";
 import UploadProgressBar from "../components/UploadProgressBar.jsx";
 import { uploadMultipleFilesDirectToR2 } from "../utils/r2DirectUpload.js";
+import ServiceVideoField from "../components/ServiceVideoField.jsx";
 
 const VehicleCard = ({ vehicle }) => {
   const { setClickedPlaceHandler } = useContext(PlaceContext);
@@ -54,6 +55,7 @@ const Vehicles = () => {
   });
   
   const [photoFiles, setPhotoFiles] = useState([]);
+  const [videoFiles, setVideoFiles] = useState([]);
   const [isUploadingR2, setIsUploadingR2] = useState(false);
 
   const RULES = {
@@ -116,6 +118,9 @@ const Vehicles = () => {
     try {
       setIsUploadingR2(true);
       const uploadedPhotos = await uploadMultipleFilesDirectToR2(photoFiles, "services/vehicles", "image");
+      const uploadedVideos = videoFiles.length
+        ? await uploadMultipleFilesDirectToR2(videoFiles, "services/vehicles", "video")
+        : [];
 
       const payload = {
         title: form.title,
@@ -132,6 +137,7 @@ const Vehicles = () => {
           website: form.website
         },
         photos: uploadedPhotos,
+        videos: uploadedVideos,
       };
 
       const result = await addMutation.mutateAsync(payload);
@@ -139,6 +145,7 @@ const Vehicles = () => {
       toast.success("Vehicle added successfully!");
       setShowModal(false);
       setPhotoFiles([]);
+      setVideoFiles([]);
       setForm({ title: "", subCategory: "Car Rentals", vehicleType: "", seats: "", price: "", transmissionType: "", fuelType: "", phone: "", email: "", website: "", description: "" });
       setTouched({});
       setFieldErrors({});
@@ -321,6 +328,8 @@ const Vehicles = () => {
                   </label>
                 </div>
               </div>
+
+              <ServiceVideoField id="vehicle-video-upload" files={videoFiles} onFilesChange={setVideoFiles} label="Vehicle videos" />
 
               {/* SECTION 6: Push Notification Broadcast */}
               <NotificationDraftSection

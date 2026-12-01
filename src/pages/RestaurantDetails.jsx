@@ -6,6 +6,7 @@ import toast from "react-hot-toast";
 import { validateMediaType } from "../utils/validators.js";
 import UploadProgressBar from "../components/UploadProgressBar.jsx";
 import { uploadMultipleFilesDirectToR2 } from "../utils/r2DirectUpload.js";
+import ServiceVideoField from "../components/ServiceVideoField.jsx";
 
 const RestaurantDetails = () => {
   const { clickedPlace: restaurant, setClickedPlaceHandler } = useContext(PlaceContext);
@@ -13,10 +14,13 @@ const RestaurantDetails = () => {
   const [data, setData] = useState({});
   const [isEditing, setIsEditing] = useState(false);
   const [newPhotoFiles, setNewPhotoFiles] = useState([]);
+  const [newVideoFiles, setNewVideoFiles] = useState([]);
+  const [existingVideos, setExistingVideos] = useState([]);
   const [isUploadingR2, setIsUploadingR2] = useState(false);
 
   useEffect(() => {
     if (restaurant) {
+      setExistingVideos(Array.isArray(restaurant.videos) ? restaurant.videos : []);
       setData({
         ...restaurant,
         contactPhone: restaurant?.contact?.phone || "",
@@ -43,6 +47,11 @@ const RestaurantDetails = () => {
         setIsUploadingR2(true);
         newlyUploadedR2 = await uploadMultipleFilesDirectToR2(newPhotoFiles, "services/restaurants", "image");
       }
+      const newlyUploadedVideos = newVideoFiles.length
+        ? await uploadMultipleFilesDirectToR2(newVideoFiles, "services/restaurants", "video")
+        : [];
+      const nextPhotos = [...(restaurant.photos || []), ...newlyUploadedR2];
+      const nextVideos = [...existingVideos, ...newlyUploadedVideos];
 
       const payload = {
         title: data.title,
@@ -62,14 +71,18 @@ const RestaurantDetails = () => {
         ...(data.parsedCuisine ? {
           cuisine: data.parsedCuisine.split(',').map(i=>i.trim()).filter(Boolean)
         } : {}),
-        photos: [...(restaurant.photos || []), ...newlyUploadedR2],
+        photos: nextPhotos,
+        videos: nextVideos,
       };
 
       const targetId = restaurant.service?._id || restaurant._id;
       await updateMutation.mutateAsync({ id: targetId, formData: payload });
       toast.success("Restaurant updated successfully!");
       setIsEditing(false);
+      setData((current) => ({ ...current, photos: nextPhotos }));
+      setExistingVideos(nextVideos);
       setNewPhotoFiles([]);
+      setNewVideoFiles([]);
       setIsUploadingR2(false);
     } catch(err) {
       setIsUploadingR2(false);
@@ -88,7 +101,7 @@ const RestaurantDetails = () => {
     }
   };
 
-  const displayImages = restaurant?.photos || [];
+  const displayImages = data?.photos || restaurant?.photos || [];
 
   return (
     <div className="flex h-screen bg-gray-50 overflow-hidden font-sans">
@@ -220,6 +233,15 @@ const RestaurantDetails = () => {
             </div>
 
             <div className="space-y-4">
+              <ServiceVideoField
+                id="restaurant-video-edit"
+                files={newVideoFiles}
+                onFilesChange={setNewVideoFiles}
+                existingVideos={existingVideos}
+                onRemoveExisting={(index) => setExistingVideos((current) => current.filter((_, i) => i !== index))}
+                disabled={!isEditing || isUploadingR2}
+                label="Restaurant videos"
+              />
               <div>
                 <h4 className="text-sm font-bold text-gray-800 mb-1">Cuisines (Comma separated)</h4>
                 <input name="parsedCuisine" value={data.parsedCuisine || ""} onChange={handleChange} disabled={!isEditing} className="w-full border-b p-1 bg-transparent outline-none"/>

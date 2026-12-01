@@ -15,6 +15,7 @@ import {
 } from "../mutations/emergencyMutation.js";
 import UploadProgressBar from "../components/UploadProgressBar.jsx";
 import { uploadMultipleFilesDirectToR2 } from "../utils/r2DirectUpload.js";
+import ServiceVideoField from "../components/ServiceVideoField.jsx";
 
 const SUBCATEGORIES = [
   { id: "ALL", label: "All Services", icon: ShieldAlert, color: "indigo" },
@@ -59,6 +60,8 @@ const EmergencyPage = () => {
   });
 
   const [photoFiles, setPhotoFiles] = useState([]);
+  const [videoFiles, setVideoFiles] = useState([]);
+  const [existingVideos, setExistingVideos] = useState([]);
 
   const { data, isLoading, isError, refetch } = useEmergencyServicesQuery({
     subCategory: selectedSubCategory === "ALL" ? undefined : selectedSubCategory,
@@ -100,6 +103,8 @@ const EmergencyPage = () => {
       numFireTenders: "",
     });
     setPhotoFiles([]);
+    setVideoFiles([]);
+    setExistingVideos([]);
     setShowModal(true);
   };
 
@@ -131,6 +136,8 @@ const EmergencyPage = () => {
       numFireTenders: item.fireStationDetails?.numFireTenders || "",
     });
     setPhotoFiles([]);
+    setVideoFiles([]);
+    setExistingVideos(Array.isArray(item.videos) ? item.videos : []);
     setShowModal(true);
   };
 
@@ -150,11 +157,14 @@ const EmergencyPage = () => {
     if (!form.emergencyNumber.trim()) return toast.error("Emergency Number is required");
 
     try {
+      setIsUploadingR2(true);
       let uploadedAssets = [];
       if (photoFiles.length > 0) {
-        setIsUploadingR2(true);
         uploadedAssets = await uploadMultipleFilesDirectToR2(photoFiles, "services/emergency", "image");
       }
+      const uploadedVideos = videoFiles.length
+        ? await uploadMultipleFilesDirectToR2(videoFiles, "services/emergency", "video")
+        : [];
 
       const payload = {
         title: form.title.trim(),
@@ -206,6 +216,7 @@ const EmergencyPage = () => {
           ? (uploadedAssets.length > 0 ? { photos: [...(editingService.photos || []), ...uploadedAssets] } : {})
           : { photos: uploadedAssets }
         ),
+        videos: [...existingVideos, ...uploadedVideos],
       };
 
       if (editingService) {
@@ -217,6 +228,8 @@ const EmergencyPage = () => {
       }
       setShowModal(false);
       setPhotoFiles([]);
+      setVideoFiles([]);
+      setExistingVideos([]);
       setIsUploadingR2(false);
     } catch (err) {
       setIsUploadingR2(false);
@@ -700,6 +713,16 @@ const EmergencyPage = () => {
                   className="w-full text-xs text-slate-500 file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-rose-50 file:text-rose-700 hover:file:bg-rose-100 cursor-pointer"
                 />
               </div>
+
+              <ServiceVideoField
+                id="emergency-video-upload"
+                files={videoFiles}
+                onFilesChange={setVideoFiles}
+                existingVideos={existingVideos}
+                onRemoveExisting={(index) => setExistingVideos((current) => current.filter((_, i) => i !== index))}
+                disabled={isSaving}
+                label="Emergency service videos"
+              />
 
               {/* Upload Progress Bar for feedback */}
               {isSaving && (

@@ -23,6 +23,8 @@ import {
 } from "../mutations/serviceTemplateMutation.js";
 import UploadProgressBar from "../components/UploadProgressBar.jsx";
 import { uploadMultipleFilesDirectToR2 } from "../utils/r2DirectUpload.js";
+import ServiceVideoField from "../components/ServiceVideoField.jsx";
+import { AdVideoPreview } from "../components/AdMediaPreview.jsx";
 
 /* ─── 7 CORE SERVICE CATEGORIES ─── */
 const SERVICE_CATEGORIES = [
@@ -296,6 +298,8 @@ const ServicesPage = () => {
     fieldDefinitions: [],
     photos: [],
     existingPhotos: [],
+    videos: [],
+    existingVideos: [],
     views: 0,
     shares: 0,
     clicks: 0,
@@ -757,6 +761,8 @@ const ServicesPage = () => {
       fieldDefinitions: templateFields,
       photos: [],
       existingPhotos: [],
+      videos: [],
+      existingVideos: [],
       views: 0,
       shares: 0,
       clicks: 0,
@@ -795,6 +801,8 @@ const ServicesPage = () => {
       fieldDefinitions,
       photos: [],
       existingPhotos: obj.photos || [],
+      videos: [],
+      existingVideos: Array.isArray(obj.videos) ? obj.videos : [],
       views: Number(obj.views) || 0,
       shares: Number(obj.shares) || 0,
       clicks: Number(obj.clicks) || 0,
@@ -876,14 +884,20 @@ const ServicesPage = () => {
       if (objectForm.photos && objectForm.photos.length > 0) {
         uploadedPhotoAssets = await uploadMultipleFilesDirectToR2(
           objectForm.photos,
-          `services/${effectiveSlug}`,
+          "services/custom",
           "image"
         );
       }
+      const uploadedVideoAssets = objectForm.videos?.length
+        ? await uploadMultipleFilesDirectToR2(objectForm.videos, "services/custom", "video")
+        : [];
 
       const finalPhotos = editingObject
         ? [...(objectForm.existingPhotos || []), ...uploadedPhotoAssets]
         : uploadedPhotoAssets;
+      const finalVideos = editingObject
+        ? [...(objectForm.existingVideos || []), ...uploadedVideoAssets]
+        : uploadedVideoAssets;
 
       const payload = {
         title: objectForm.title.trim(),
@@ -897,6 +911,7 @@ const ServicesPage = () => {
         customDetails: objectForm.customDetails,
         status: objectForm.status,
         photos: finalPhotos,
+        videos: finalVideos,
         views: Number(objectForm.views) || 0,
         shares: Number(objectForm.shares) || 0,
         clicks: Number(objectForm.clicks) || 0,
@@ -2695,6 +2710,19 @@ const ServicesPage = () => {
                 </label>
               </div>
 
+              <ServiceVideoField
+                id="custom-service-videos"
+                files={objectForm.videos}
+                onFilesChange={(videos) => setObjectForm((prev) => ({ ...prev, videos }))}
+                existingVideos={objectForm.existingVideos}
+                onRemoveExisting={(index) => setObjectForm((prev) => ({
+                  ...prev,
+                  existingVideos: prev.existingVideos.filter((_, i) => i !== index),
+                }))}
+                disabled={isSubmittingObject}
+                label="Service videos"
+              />
+
               {/* 5. Engagement & Performance Statistics */}
               <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-3">
                 <h4 className="text-xs font-black uppercase tracking-wider text-slate-600 flex items-center gap-1.5">
@@ -2884,6 +2912,20 @@ const ServicesPage = () => {
                   {selectedObjectForDetails.photos.map((p, idx) => (
                     <div key={idx} className="h-28 rounded-xl overflow-hidden bg-slate-100">
                       <img src={p.url} alt="" className="w-full h-full object-cover" />
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {Array.isArray(selectedObjectForDetails.videos) && selectedObjectForDetails.videos.length > 0 && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {selectedObjectForDetails.videos.map((video, idx) => (
+                    <div key={video.public_id || video.key || idx} className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+                      <AdVideoPreview media={video} className="aspect-video w-full bg-black object-contain" />
+                      <div className="px-3 py-2 text-[11px] font-bold text-slate-600">
+                        {video.processingStatus || "ready"}
+                        {video.processingError ? ` · ${video.processingError}` : ""}
+                      </div>
                     </div>
                   ))}
                 </div>
