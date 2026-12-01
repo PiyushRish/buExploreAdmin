@@ -181,6 +181,75 @@ const RECOMMENDED_BLUEPRINT_FIELDS = {
   ],
 };
 
+const makeFieldKey = (label, fallback = `field_${Date.now()}`) => {
+  const key = String(label || "")
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "");
+  return key || fallback;
+};
+
+const labelFromFieldKey = (fieldKey = "") =>
+  String(fieldKey)
+    .replace(/[_-]+/g, " ")
+    .replace(/\b\w/g, (letter) => letter.toUpperCase());
+
+const getObjectFieldDefinitions = (templateFields = [], savedDefinitions = [], customDetails = {}) => {
+  const definitions = new Map();
+  templateFields.forEach((field) => {
+    if (field?.fieldKey) definitions.set(field.fieldKey, { ...field, isCustom: false });
+  });
+  savedDefinitions.forEach((field) => {
+    if (field?.fieldKey && !definitions.has(field.fieldKey)) {
+      definitions.set(field.fieldKey, { ...field, isCustom: true });
+    }
+  });
+  Object.keys(customDetails || {}).forEach((fieldKey) => {
+    if (!definitions.has(fieldKey)) {
+      definitions.set(fieldKey, {
+        fieldKey,
+        label: labelFromFieldKey(fieldKey),
+        fieldType: "text",
+        isCustom: true,
+      });
+    }
+  });
+  return Array.from(definitions.values());
+};
+
+const getInitialCustomDetails = (fields = [], existingDetails = {}) => {
+  const details = { ...(existingDetails || {}) };
+  fields.forEach((field) => {
+    if (field?.fieldKey && !Object.prototype.hasOwnProperty.call(details, field.fieldKey)) {
+      details[field.fieldKey] = field.defaultValue ?? "";
+    }
+  });
+  return details;
+};
+
+const prepareTemplateFields = (fields = []) => {
+  const usedKeys = new Set();
+  return fields.map((field, index) => {
+    const label = String(field.label || "").trim();
+    if (!label) throw new Error("Every template field needs a label.");
+    const baseKey = makeFieldKey(label, `field_${Date.now()}_${index}`);
+    let fieldKey = field.fieldKey || baseKey;
+    if (field.autoKey || !fieldKey) fieldKey = baseKey;
+    let uniqueKey = fieldKey;
+    let suffix = 2;
+    while (usedKeys.has(uniqueKey)) uniqueKey = `${fieldKey}_${suffix++}`;
+    usedKeys.add(uniqueKey);
+    const { autoKey, isCustom, ...savedField } = field;
+    return {
+      ...savedField,
+      label,
+      fieldKey: uniqueKey,
+      fieldType: field.fieldType || "text",
+    };
+  });
+};
+
 const ServicesPage = () => {
   // Navigation Hierarchy:
   // Level 1: selectedCategoryKey === null (7 Folders)
@@ -224,6 +293,7 @@ const ServicesPage = () => {
     contact: { phone: "", email: "", website: "" },
     location: { address: "", city: "Jhansi", googleMapsUrl: "" },
     customDetails: {},
+    fieldDefinitions: [],
     photos: [],
     existingPhotos: [],
     views: 0,
@@ -632,7 +702,7 @@ const ServicesPage = () => {
         category: selectedCategoryKey,
         subService: currentSubservice.slug,
         description: templateForm.description,
-        fields: templateForm.fields,
+        fields: prepareTemplateFields(templateForm.fields),
         isActive: currentSubservice.isActive,
       };
 
@@ -645,9 +715,9 @@ const ServicesPage = () => {
       }
 
       setShowTemplateModal(false);
-      refetchTemplates();
+      await refetchTemplates();
     } catch (err) {
-      toast.error(err?.response?.data?.message || "Failed to save template");
+      toast.error(err?.response?.data?.message || err?.message || "Failed to save template");
     }
   };
 
@@ -676,18 +746,15 @@ const ServicesPage = () => {
   /* ─── LEVEL 3: OBJECT (LISTING) CREATION / EDITING USING TEMPLATE ─── */
   const handleOpenCreateObject = () => {
     setEditingObject(null);
-    const initialCustomDetails = {};
     const templateFields = currentSubservice?.template?.fields || [];
-    templateFields.forEach((f) => {
-      initialCustomDetails[f.fieldKey] = f.defaultValue !== null ? f.defaultValue : "";
-    });
 
     setObjectForm({
       title: "",
       description: "",
       contact: { phone: "", email: "", website: "" },
       location: { address: "", city: "Jhansi", googleMapsUrl: "" },
-      customDetails: initialCustomDetails,
+      customDetails: getInitialCustomDetails(templateFields),
+      fieldDefinitions: templateFields,
       photos: [],
       existingPhotos: [],
       views: 0,
@@ -703,6 +770,14 @@ const ServicesPage = () => {
     // Dismiss details modal so the edit modal opens cleanly in front and is never trapped behind
     setSelectedObjectForDetails(null);
     setEditingObject(obj);
+    const matchingTemplate = allTemplates.find(
+      (template) => template.category === obj.category && template.subService === obj.subService
+    );
+    const fieldDefinitions = getObjectFieldDefinitions(
+      matchingTemplate?.fields || [],
+      obj.fieldDefinitions || [],
+      obj.customDetails || {}
+    );
     setObjectForm({
       title: obj.title || "",
       description: obj.description || "",
@@ -716,7 +791,8 @@ const ServicesPage = () => {
         city: obj.location?.city || "Jhansi",
         googleMapsUrl: obj.location?.googleMapsUrl || "",
       },
-      customDetails: obj.customDetails || {},
+      customDetails: getInitialCustomDetails(fieldDefinitions, obj.customDetails || {}),
+      fieldDefinitions,
       photos: [],
       existingPhotos: obj.photos || [],
       views: Number(obj.views) || 0,
@@ -726,6 +802,42 @@ const ServicesPage = () => {
       status: obj.status || "published",
     });
     setShowObjectModal(true);
+  };
+
+  const handleAddObjectField = () => {
+    const field = {
+      fieldKey: `custom_${Date.now()}`,
+      label: "New detail",
+      fieldType: "text",
+      defaultValue: "",
+      isCustom: true,
+    };
+    setObjectForm((prev) => ({
+      ...prev,
+      fieldDefinitions: [...(prev.fieldDefinitions || []), field],
+      customDetails: { ...prev.customDetails, [field.fieldKey]: "" },
+    }));
+  };
+
+  const handleUpdateObjectFieldLabel = (fieldKey, label) => {
+    setObjectForm((prev) => ({
+      ...prev,
+      fieldDefinitions: (prev.fieldDefinitions || []).map((field) =>
+        field.fieldKey === fieldKey ? { ...field, label } : field
+      ),
+    }));
+  };
+
+  const handleRemoveObjectField = (fieldKey) => {
+    setObjectForm((prev) => {
+      const customDetails = { ...prev.customDetails };
+      delete customDetails[fieldKey];
+      return {
+        ...prev,
+        fieldDefinitions: (prev.fieldDefinitions || []).filter((field) => field.fieldKey !== fieldKey),
+        customDetails,
+      };
+    });
   };
 
   // 1-Click Take Offline (Set to Private) <-> Go Live (Publish) Toggle
@@ -778,6 +890,7 @@ const ServicesPage = () => {
         category: selectedCategoryKey,
         subService: effectiveSlug,
         templateId: effectiveTemplate?._id || undefined,
+        fieldDefinitions: (objectForm.fieldDefinitions || []).map(({ isCustom, ...field }) => field),
         description: objectForm.description,
         contact: objectForm.contact,
         location: objectForm.location,
@@ -2086,10 +2199,11 @@ const ServicesPage = () => {
                           ...prev.fields,
                           {
                             fieldKey: `field_${Date.now()}`,
-                            label: "New Field",
+                            label: "New detail",
                             fieldType: "text",
                             defaultValue: "",
                             required: false,
+                            autoKey: true,
                           },
                         ],
                       }));
@@ -2105,83 +2219,50 @@ const ServicesPage = () => {
                   {templateForm.fields.map((field, idx) => (
                     <div
                       key={idx}
-                      className="p-3 bg-white rounded-xl border border-slate-200 shadow-2xs space-y-2"
+                      className="p-3 bg-white rounded-xl border border-slate-200 shadow-2xs"
                     >
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                        <div>
+                      <div className="flex items-end gap-2">
+                        <div className="flex-1">
                           <label className="text-[10px] font-bold uppercase text-slate-400 block mb-0.5">
-                            Label
+                            Field label
                           </label>
                           <input
                             type="text"
                             required
-                            value={field.label}
+                            value={field.label || ""}
                             onChange={(e) => {
                               const val = e.target.value;
-                              const updated = [...templateForm.fields];
-                              updated[idx].label = val;
-                              if (!field.fieldKey || field.fieldKey.startsWith("field_")) {
-                                updated[idx].fieldKey = val.toLowerCase().replace(/[\s.-]+/g, "_");
-                              }
+                              const updated = templateForm.fields.map((item, fieldIndex) =>
+                                fieldIndex === idx
+                                  ? (() => {
+                                      const next = { ...item, label: val };
+                                      if (item.autoKey || !item.fieldKey || item.fieldKey.startsWith("field_")) {
+                                        next.fieldKey = makeFieldKey(val, item.fieldKey);
+                                        next.autoKey = true;
+                                      }
+                                      return next;
+                                    })()
+                                  : item
+                              );
                               setTemplateForm({ ...templateForm, fields: updated });
                             }}
+                            placeholder="e.g. Parking availability"
                             className="w-full px-2.5 py-1.5 text-xs font-bold rounded-lg border border-slate-200 bg-slate-50 focus:bg-white outline-hidden"
                           />
                         </div>
-
-                        <div>
-                          <label className="text-[10px] font-bold uppercase text-slate-400 block mb-0.5">
-                            Key
-                          </label>
-                          <input
-                            type="text"
-                            required
-                            value={field.fieldKey}
-                            onChange={(e) => {
-                              const updated = [...templateForm.fields];
-                              updated[idx].fieldKey = e.target.value.toLowerCase().replace(/[\s.-]+/g, "_");
-                              setTemplateForm({ ...templateForm, fields: updated });
-                            }}
-                            className="w-full px-2.5 py-1.5 text-xs font-mono font-bold text-indigo-700 rounded-lg border border-slate-200 bg-slate-50 focus:bg-white outline-hidden"
-                          />
-                        </div>
-
-                        <div className="flex items-center gap-1.5">
-                          <div className="flex-1">
-                            <label className="text-[10px] font-bold uppercase text-slate-400 block mb-0.5">
-                              Type
-                            </label>
-                            <select
-                              value={field.fieldType}
-                              onChange={(e) => {
-                                const updated = [...templateForm.fields];
-                                updated[idx].fieldType = e.target.value;
-                                setTemplateForm({ ...templateForm, fields: updated });
-                              }}
-                              className="w-full px-2.5 py-1.5 text-xs font-bold rounded-lg border border-slate-200 bg-slate-50 focus:bg-white outline-hidden"
-                            >
-                              <option value="text">Text</option>
-                              <option value="number">Number</option>
-                              <option value="boolean">Yes / No</option>
-                              <option value="multiselect">Multi-Select</option>
-                              <option value="tags">Tags</option>
-                              <option value="textarea">Textarea</option>
-                            </select>
-                          </div>
-
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setTemplateForm({
-                                ...templateForm,
-                                fields: templateForm.fields.filter((_, i) => i !== idx),
-                              });
-                            }}
-                            className="p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition self-end cursor-pointer"
-                          >
-                            <Trash2 size={14} />
-                          </button>
-                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setTemplateForm({
+                              ...templateForm,
+                              fields: templateForm.fields.filter((_, i) => i !== idx),
+                            });
+                          }}
+                          className="p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition cursor-pointer"
+                          title="Remove field"
+                        >
+                          <Trash2 size={14} />
+                        </button>
                       </div>
                     </div>
                   ))}
@@ -2434,18 +2515,52 @@ const ServicesPage = () => {
               </div>
 
               {/* 3. Custom Template Attributes from Subservice Blueprint */}
-              {activeModalSubservice?.template?.fields && activeModalSubservice.template.fields.length > 0 && (
-                <div className="bg-purple-50/60 border border-purple-100 rounded-2xl p-4 space-y-3">
+              <div className="bg-purple-50/60 border border-purple-100 rounded-2xl p-4 space-y-3">
+                <div className="flex items-center justify-between gap-3">
                   <h4 className="text-xs font-black uppercase tracking-wider text-purple-700">
-                    3. Template Schema Attributes ({activeModalSubservice.template.templateName})
+                    3. Custom details
                   </h4>
+                  <button
+                    type="button"
+                    onClick={handleAddObjectField}
+                    className="px-3 py-1.5 bg-purple-600 hover:bg-purple-700 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 transition"
+                  >
+                    <Plus size={13} /> Add detail
+                  </button>
+                </div>
 
+                {objectForm.fieldDefinitions?.length > 0 ? (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    {activeModalSubservice.template.fields.map((f) => (
-                      <div key={f.fieldKey}>
-                        <label className="block text-xs font-bold text-slate-700 mb-1">
-                          {f.label} {f.required && <span className="text-red-500">*</span>}
-                        </label>
+                    {objectForm.fieldDefinitions.map((f) => (
+                      <div key={f.fieldKey} className="rounded-xl border border-purple-100 bg-white p-3">
+                        <div className="flex items-end gap-2 mb-1.5">
+                          <div className="flex-1">
+                            {f.isCustom ? (
+                              <input
+                                type="text"
+                                required
+                                value={f.label || ""}
+                                onChange={(e) => handleUpdateObjectFieldLabel(f.fieldKey, e.target.value)}
+                                placeholder="Detail label"
+                                className="w-full px-2 py-1 text-xs font-bold rounded-lg border border-slate-200 focus:border-purple-500 outline-hidden"
+                              />
+                            ) : (
+                              <label className="block text-xs font-bold text-slate-700">
+                                {f.label} {f.required && <span className="text-red-500">*</span>}
+                              </label>
+                            )}
+                          </div>
+                          {f.isCustom && (
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveObjectField(f.fieldKey)}
+                              className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg"
+                              title="Remove detail"
+                            >
+                              <Trash2 size={13} />
+                            </button>
+                          )}
+                        </div>
                         {f.fieldType === "boolean" ? (
                           <div className="flex items-center gap-2 pt-1">
                             <input
@@ -2484,6 +2599,21 @@ const ServicesPage = () => {
                             placeholder="Comma separated values..."
                             className="w-full px-3 py-2 rounded-xl text-xs border border-slate-200 bg-white focus:border-indigo-500 outline-hidden"
                           />
+                        ) : f.fieldType === "textarea" ? (
+                          <textarea
+                            rows={3}
+                            value={objectForm.customDetails[f.fieldKey] ?? ""}
+                            onChange={(e) =>
+                              setObjectForm({
+                                ...objectForm,
+                                customDetails: {
+                                  ...objectForm.customDetails,
+                                  [f.fieldKey]: e.target.value,
+                                },
+                              })
+                            }
+                            className="w-full px-3 py-2 rounded-xl text-xs border border-slate-200 bg-white focus:border-indigo-500 outline-hidden"
+                          />
                         ) : (
                           <input
                             type={f.fieldType === "number" ? "number" : "text"}
@@ -2504,8 +2634,12 @@ const ServicesPage = () => {
                       </div>
                     ))}
                   </div>
-                </div>
-              )}
+                ) : (
+                  <p className="text-xs text-slate-500">
+                    No template details yet. Add a label and enter its value; technical field keys are generated automatically.
+                  </p>
+                )}
+              </div>
 
               {/* Existing Photos (When Editing) */}
               {editingObject && objectForm.existingPhotos && objectForm.existingPhotos.length > 0 && (

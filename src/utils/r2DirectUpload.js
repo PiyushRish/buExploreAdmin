@@ -126,10 +126,13 @@ const uploadFileDirectToR2Internal = async (file, category, mediaType = "image",
         : "Video uploaded and queued for background processing.",
     });
     return {
+      ...(job.pendingAsset || {}),
       key,
+      url: job.pendingAsset?.url,
+      public_id: job.pendingAsset?.public_id || key,
       storageProvider: "r2",
       mediaType: "video",
-      category,
+      category: job.pendingAsset?.category || category,
       processingJobId: String(job.id),
       processingStatus: job.status,
     };

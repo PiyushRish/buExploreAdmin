@@ -63,7 +63,8 @@ export const useCreateCustomServiceMutation = () => {
 export const useUpdateCustomServiceMutation = () => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, formData }) => updateCustomService(id, formData),
+    // Keep the legacy formData key supported while the Services editor uses data.
+    mutationFn: ({ id, data, formData }) => updateCustomService(id, data ?? formData),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["customServices"] });
       queryClient.invalidateQueries({ queryKey: ["customService"] });

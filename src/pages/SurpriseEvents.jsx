@@ -79,22 +79,35 @@ const SurpriseEventsPage = () => {
     setCustomVariables((prev) => prev.filter((_, i) => i !== index));
   };
 
-  const fetchEvents = async () => {
-    setLoading(true);
+  const fetchEvents = async ({ silent = false } = {}) => {
+    if (!silent) setLoading(true);
     try {
       const data = await getSurpriseEvents({ includeDeleted: "true" });
       const rawList = data?.events || data?.data || (Array.isArray(data) ? data : []);
       setEvents(rawList);
+      setSelectedEvent((selected) => selected
+        ? rawList.find((event) => event._id === selected._id) || selected
+        : null);
     } catch (_err) {
-      toast.error("Failed to load surprise events");
+      if (!silent) toast.error("Failed to load surprise events");
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 
   useEffect(() => {
     fetchEvents();
   }, []);
+
+  const hasProcessingVideos = events.some((event) =>
+    (event.videos || []).some((video) => ["queued", "processing"].includes(video.processingStatus))
+  );
+
+  useEffect(() => {
+    if (!hasProcessingVideos) return undefined;
+    const timer = window.setInterval(() => fetchEvents({ silent: true }), 12000);
+    return () => window.clearInterval(timer);
+  }, [hasProcessingVideos]);
 
   const handleCreate = async (e) => {
     e.preventDefault();
@@ -106,7 +119,7 @@ const SurpriseEventsPage = () => {
       if (formData.photos && formData.photos.length > 0) {
         uploadedPhotoAssets = await uploadMultipleFilesDirectToR2(
           formData.photos,
-          "events/surprise/photos",
+          "events/surprise",
           "image"
         );
       }
@@ -114,7 +127,7 @@ const SurpriseEventsPage = () => {
       if (formData.videos && formData.videos.length > 0) {
         uploadedVideoAssets = await uploadMultipleFilesDirectToR2(
           formData.videos,
-          "events/surprise/videos",
+          "events/surprise",
           "video"
         );
       }
@@ -140,8 +153,19 @@ const SurpriseEventsPage = () => {
       };
 
       const res = await addSurpriseEvent(payload);
-      await sendIfEnabled({ serviceId: res?.event?._id || res?.data?._id || res?._id });
-      toast.success("Surprise Event published successfully!");
+      const createdEvent = res?.event || res?.data || res;
+      const videoProcessing = (createdEvent?.videos || uploadedVideoAssets).some((video) =>
+        ["queued", "processing", "failed"].includes(video.processingStatus)
+      );
+      if (createdEvent?.isActive && !videoProcessing) {
+        await sendIfEnabled({ serviceId: createdEvent?._id });
+      }
+      if (videoProcessing && notif.send && notif.title?.trim() && notif.message?.trim()) {
+        toast("Notification was not sent while the event is paused. Send it after publishing the event.");
+      }
+      toast.success(videoProcessing
+        ? "Event saved as paused. Video processing is queued in the background."
+        : createdEvent?.isActive ? "Surprise Event published successfully!" : "Surprise Event saved as paused.");
       setShowAddModal(false);
       resetNotif();
       setCustomVariables([
@@ -161,7 +185,7 @@ const SurpriseEventsPage = () => {
     try {
       if (event.isDeleted) {
         await restoreSurpriseEvent(event._id);
-        toast.success("Event restored to active list!");
+        toast.success("Event restored as paused. Publish it when it is ready.");
       } else {
         await softDeleteSurpriseEvent(event._id);
         toast.success("Event moved to trash (soft deleted).");
@@ -228,7 +252,7 @@ const SurpriseEventsPage = () => {
           }`}
         >
           <CheckCircle size={13} />
-          Active Events
+          Events
           <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-white/20">
             {activeCount}
           </span>
@@ -305,10 +329,23 @@ const SurpriseEventsPage = () => {
                       </span>
                     ) : (
                       <span className="px-2.5 py-1 bg-slate-900/85 backdrop-blur-xs text-white text-[10px] font-extrabold rounded-full uppercase">
-                        Inactive
+                        Paused
                       </span>
                     )}
                   </div>
+
+                  {event.videos?.some((video) => ["queued", "processing", "failed"].includes(video.processingStatus)) && (
+                    <span className={`absolute bottom-3 left-3 px-2.5 py-1 backdrop-blur-xs text-white text-[10px] font-extrabold rounded-full uppercase flex items-center gap-1 ${event.videos.some((video) => video.processingStatus === "failed") ? "bg-red-700/90" : "bg-amber-700/90"}`}>
+                      {event.videos.some((video) => video.processingStatus === "failed")
+                        ? <AlertTriangle size={11} />
+                        : <Loader2 size={11} className="animate-spin" />}
+                      {event.videos.some((video) => video.processingStatus === "failed")
+                        ? "Video processing failed"
+                        : event.videos.some((video) => video.processingStatus === "processing")
+                          ? "Video processing"
+                          : "Video queued"}
+                    </span>
+                  )}
 
                   {event.videos && event.videos.length > 0 && (
                     <span className="absolute top-3 right-3 px-2.5 py-1 bg-slate-900/80 backdrop-blur-xs text-white text-[11px] font-bold rounded-full flex items-center gap-1">

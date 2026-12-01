@@ -136,11 +136,18 @@ const SurpriseEventDetailsModal = ({
   const [removedVideoIds, setRemovedVideoIds] = useState([]);
   const [newPhotos, setNewPhotos] = useState(null);
   const [newVideos, setNewVideos] = useState(null);
+  const hasUnreadyVideos = (event?.videos || []).some((video) =>
+    ["queued", "processing", "failed"].includes(video.processingStatus)
+  );
 
   // 1-Click Take Offline (Set to Private) <-> Publish Live Toggle
   const handleToggleActiveStatus = async () => {
-    setIsSubmitting(true);
     const newActive = !event.isActive;
+    if (newActive && hasUnreadyVideos) {
+      toast.error("Wait for every video to finish processing before publishing this event.");
+      return;
+    }
+    setIsSubmitting(true);
     const statusText = newActive ? "Live (Public on Mobile App)" : "Private / Offline (Hidden from Users)";
     try {
       await updateSurpriseEvent(event._id, { isActive: newActive });
@@ -180,7 +187,7 @@ const SurpriseEventDetailsModal = ({
     setIsSubmitting(true);
     try {
       await restoreSurpriseEvent(event._id);
-      toast.success("Event restored to active state!");
+      toast.success("Event restored as paused. Publish it when it is ready.");
       onUpdated();
       onClose();
     } catch (err) {
@@ -228,7 +235,7 @@ const SurpriseEventDetailsModal = ({
       if (newPhotos && newPhotos.length > 0) {
         uploadedNewPhotos = await uploadMultipleFilesDirectToR2(
           newPhotos,
-          "events/surprise/photos",
+          "events/surprise",
           "image"
         );
       }
@@ -236,7 +243,7 @@ const SurpriseEventDetailsModal = ({
       if (newVideos && newVideos.length > 0) {
         uploadedNewVideos = await uploadMultipleFilesDirectToR2(
           newVideos,
-          "events/surprise/videos",
+          "events/surprise",
           "video"
         );
       }
@@ -318,18 +325,25 @@ const SurpriseEventDetailsModal = ({
                   <button
                     type="button"
                     onClick={handleToggleActiveStatus}
-                    disabled={isSubmitting}
+                    disabled={isSubmitting || (hasUnreadyVideos && !event.isActive)}
                     className={`px-2.5 py-0.5 rounded-md text-[10px] font-bold transition cursor-pointer flex items-center gap-1 ${
                       event.isActive
                         ? "bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200"
                         : "bg-emerald-600 hover:bg-emerald-700 text-white shadow-2xs"
                     }`}
-                    title={event.isActive ? "Take offline / set to private" : "Publish live to mobile app users"}
+                    title={hasUnreadyVideos && !event.isActive
+                      ? "Publishing is available after video processing finishes"
+                      : event.isActive ? "Take offline / set to private" : "Publish live to mobile app users"}
                   >
                     {event.isActive ? (
                       <>
                         <Lock size={10} />
                         <span>Take Offline (Private)</span>
+                      </>
+                    ) : hasUnreadyVideos ? (
+                      <>
+                        <Clock size={10} />
+                        <span>Processing — paused</span>
                       </>
                     ) : (
                       <>
@@ -340,6 +354,13 @@ const SurpriseEventDetailsModal = ({
                   </button>
                 )}
               </div>
+              {hasUnreadyVideos && !event.isDeleted && (
+                <p className="text-[11px] font-semibold text-amber-700 mt-2">
+                  {event.videos.some((video) => video.processingStatus === "failed")
+                    ? "A video failed processing. Retry the upload before publishing."
+                    : "Video processing runs in the background. This event stays paused until processing finishes and you publish it."}
+                </p>
+              )}
               <p className="text-xs text-slate-400 font-medium truncate">
                 {event.location}, {event.city} • ID: {event._id}
               </p>
@@ -435,6 +456,13 @@ const SurpriseEventDetailsModal = ({
 
                   {event.videos && event.videos.length > 0 ? (
                     <div className="space-y-2">
+                      {event.videos[selectedVideoIdx]?.processingStatus && event.videos[selectedVideoIdx]?.processingStatus !== "ready" && (
+                        <div className={`rounded-lg px-3 py-2 text-xs font-semibold ${event.videos[selectedVideoIdx]?.processingStatus === "failed" ? "bg-red-50 text-red-700" : "bg-amber-50 text-amber-800"}`}>
+                          {event.videos[selectedVideoIdx]?.processingStatus === "failed"
+                            ? `Processing failed: ${event.videos[selectedVideoIdx]?.processingError || "upload the video again"}`
+                            : `Video ${event.videos[selectedVideoIdx]?.processingStatus}. The event remains paused.`}
+                        </div>
+                      )}
                       <div className="relative rounded-xl overflow-hidden bg-black aspect-video flex items-center justify-center">
                         <video
                           key={event.videos[selectedVideoIdx]?.url}
@@ -1058,9 +1086,11 @@ const SurpriseEventDetailsModal = ({
                 <button
                   type="button"
                   onClick={handleToggleActiveStatus}
-                  disabled={isSubmitting}
+                  disabled={isSubmitting || (hasUnreadyVideos && !event.isActive)}
                   className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 transition cursor-pointer shadow-xs"
-                  title="Publish live to mobile app users"
+                  title={hasUnreadyVideos
+                    ? "Publishing is available after video processing finishes"
+                    : "Publish live to mobile app users"}
                 >
                   <Unlock size={13} />
                   <span>Publish Live</span>
