@@ -10,7 +10,12 @@ import axiosClient, { notifyUploadProgress } from "../api/axiosClient.js";
  * @param {"image" | "video"} [mediaType="image"]
  * @returns {Promise<Object>} Verified R2 asset descriptor { url, public_id, storageProvider: "r2", key, mediaType }
  */
-export const uploadFileDirectToR2 = async (file, category, mediaType = "image") => {
+export const uploadFileDirectToR2 = async (
+  file,
+  category,
+  mediaType = "image",
+  { backgroundProcessing = false } = {}
+) => {
   if (!file) return null;
 
   // 1. Request short-lived presigned URL from backend
@@ -45,29 +50,50 @@ export const uploadFileDirectToR2 = async (file, category, mediaType = "image") 
   });
 
   // 3. Finalize on backend to verify R2 object and get asset metadata
+  const queuesVideoProcessing = backgroundProcessing && mediaType === "video";
   notifyUploadProgress({
     active: true,
     percent: 100,
     loaded: file.size,
     total: file.size,
     status: mediaType === "video"
-      ? "Upload complete. The backend is verifying and processing the video..."
+      ? queuesVideoProcessing
+        ? "Upload complete. Adding video to the processing queue..."
+        : "Upload complete. The backend is verifying and processing the video..."
       : "Upload complete. The backend is verifying the image...",
   });
-  const completeRes = await axiosClient.post("/media/r2/complete", {
-    key,
-    mediaType,
-    category,
-  }, { timeout: 15 * 60 * 1000 });
+  const completeRes = await axiosClient.post(
+    queuesVideoProcessing
+      ? "/media/r2/complete-async"
+      : "/media/r2/complete",
+    {
+      key,
+      mediaType,
+      category,
+    },
+    { timeout: queuesVideoProcessing ? 30000 : 15 * 60 * 1000 }
+  );
+
+  const response = completeRes.data || {};
+  const asset = queuesVideoProcessing
+    ? response.job?.pendingAsset || response.job?.data
+    : response.data || response;
+  if (!asset) {
+    throw new Error(response.message || "The video upload completed but no video asset was returned.");
+  }
 
   notifyUploadProgress({
     active: false,
     finished: true,
     percent: 100,
-    status: "Upload and backend processing complete! ✨",
+    status: asset.processingStatus === "ready"
+      ? "Upload and video processing complete! ✨"
+      : backgroundProcessing
+        ? "Upload complete. Video is queued for background processing."
+        : "Upload and backend processing complete! ✨",
   });
 
-  return completeRes.data?.data || completeRes.data;
+  return asset;
 };
 
 /**
