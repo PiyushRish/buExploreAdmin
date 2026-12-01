@@ -11,6 +11,12 @@ export const usePlacesQuery = (params = {}) => {
   return useQuery({
     queryKey: ["places", params],
     queryFn: () => getPlaces(params),
+    refetchInterval: (query) => {
+      const places = query.state.data?.places || [];
+      return places.some((place) =>
+        place.videos?.some((video) => ["queued", "processing"].includes(video?.processingStatus))
+      ) ? 5000 : false;
+    },
   });
 };
 

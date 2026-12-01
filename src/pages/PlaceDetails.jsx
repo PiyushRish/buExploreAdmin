@@ -1,4 +1,5 @@
 import React, { useState, useContext, useEffect } from "react";
+import { useQuery } from "@tanstack/react-query";
 import {
   Image as ImageIcon, Film, ExternalLink,
   Globe, Compass, Tag, Calendar, Eye, Heart, UploadCloud, AlertTriangle, Star, MessageSquare, Share2
@@ -14,6 +15,7 @@ import toast from "react-hot-toast";
 import { validateMediaType, validators } from "../utils/validators.js";
 import UploadProgressBar from "../components/UploadProgressBar.jsx";
 import { uploadFileDirectToR2 } from "../utils/r2DirectUpload.js";
+import { getPlaceById } from "../api/places.api.js";
 
 const getImageUrl = (photo) => {
   if (!photo) return "https://picsum.photos/600/400";
@@ -41,6 +43,27 @@ const PlaceDetails = ({ onBack, onNavigateToReviews }) => {
       setData(clickedPlace);
     }
   }, [clickedPlace]);
+
+  const hasVideoProcessingJob = data?.videos?.some((video) =>
+    ["queued", "processing"].includes(video?.processingStatus)
+  );
+  const { data: latestPlaceResponse } = useQuery({
+    queryKey: ["place", clickedPlace?._id],
+    queryFn: () => getPlaceById(clickedPlace._id),
+    enabled: Boolean(clickedPlace?._id && hasVideoProcessingJob),
+    refetchInterval: (query) => {
+      const videos = query.state.data?.place?.videos || [];
+      return videos.some((video) => ["queued", "processing"].includes(video?.processingStatus))
+        ? 3000
+        : false;
+    },
+  });
+
+  useEffect(() => {
+    if (latestPlaceResponse?.place?.videos) {
+      setData((previous) => ({ ...previous, videos: latestPlaceResponse.place.videos }));
+    }
+  }, [latestPlaceResponse?.place?.videos]);
 
   if (!clickedPlace) return null;
 
@@ -86,7 +109,12 @@ const PlaceDetails = ({ onBack, onNavigateToReviews }) => {
       }
 
       if (newVideoFile) {
-        const uploadedVideo = await uploadFileDirectToR2(newVideoFile, "places/videos", "video");
+        const uploadedVideo = await uploadFileDirectToR2(
+          newVideoFile,
+          "places/videos",
+          "video",
+          { backgroundProcessing: true }
+        );
         if (uploadedVideo) {
           updatedVideos = [uploadedVideo];
         }
@@ -118,7 +146,13 @@ const PlaceDetails = ({ onBack, onNavigateToReviews }) => {
       setIsEditing(false);
       setNewPhotoFile(null);
       setNewVideoFile(null);
-      toast.success("Destination details saved successfully!");
+      toast.success(
+        updatedVideos[0]?.processingStatus === "failed"
+          ? "Destination saved, but reel video processing failed. The source video remains available."
+          : updatedVideos[0]?.processingStatus && updatedVideos[0].processingStatus !== "ready"
+            ? "Destination saved. Reel video is queued for processing."
+            : "Destination details saved successfully!"
+      );
     } catch (_err) {
       toast.error(_err?.response?.data?.message || "Failed to update destination");
     } finally {
@@ -168,6 +202,7 @@ const PlaceDetails = ({ onBack, onNavigateToReviews }) => {
   ];
 
   const videoUrl = data.videos?.[0]?.url;
+  const videoProcessingStatus = data.videos?.[0]?.processingStatus;
 
   return (
     <div className="flex h-screen bg-gray-100 overflow-hidden font-sans">
@@ -543,6 +578,16 @@ const PlaceDetails = ({ onBack, onNavigateToReviews }) => {
             Server Reel Preview
           </span>
           <h4 className="text-sm font-bold text-white truncate">{data.name}</h4>
+          {["queued", "processing", "failed"].includes(videoProcessingStatus) && (
+            <span className={`inline-block mt-2 rounded-full px-3 py-1 text-[10px] font-bold uppercase ${
+              videoProcessingStatus === "failed"
+                ? "bg-red-500/20 text-red-200"
+                : "bg-amber-500/20 text-amber-200"
+            }`}>
+              Video {videoProcessingStatus}
+              {data.videos?.[0]?.processingError ? `: ${data.videos[0].processingError}` : ""}
+            </span>
+          )}
         </div>
 
         <div className="w-full max-w-[280px] aspect-[9/16] bg-black rounded-[2.5rem] border-[6px] border-[#1a1a1a] overflow-hidden shadow-2xl relative my-auto">

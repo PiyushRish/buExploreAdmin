@@ -70,6 +70,14 @@ const PlaceCard = ({ place, onNavigateToReviews }) => {
               Soft Deleted
             </span>
           )}
+          {["queued", "processing", "failed"].includes(place?.videos?.[0]?.processingStatus) && (
+            <span className={`text-white text-[10px] font-extrabold px-2.5 py-1 rounded-md uppercase tracking-wider shadow ${
+              place.videos[0].processingStatus === "failed" ? "bg-red-600" : "bg-amber-500"
+            }`}>
+              Video {place.videos[0].processingStatus}
+            </span>
+          )}
+
         </div>
 
         <div className="absolute bottom-3 right-3 z-20 bg-black/75 backdrop-blur-md text-white text-[11px] px-2.5 py-1 rounded-xl font-bold flex items-center gap-2.5 border border-white/10 shadow-sm">
@@ -275,7 +283,9 @@ const Places = ({ onNavigateToReviews }) => {
       setIsUploadingR2(true);
       const [uploadedPhoto, uploadedVideo] = await Promise.all([
         uploadFileDirectToR2(photoFile, "places/photos", "image"),
-        videoFile ? uploadFileDirectToR2(videoFile, "places/videos", "video") : null,
+        videoFile
+          ? uploadFileDirectToR2(videoFile, "places/videos", "video", { backgroundProcessing: true })
+          : null,
       ]);
 
       const payload = {
@@ -298,7 +308,13 @@ const Places = ({ onNavigateToReviews }) => {
 
       const result = await addPlace(payload);
       await sendIfEnabled({ serviceId: result?.place?._id || result?._id });
-      toast.success("Destination created successfully!");
+      toast.success(
+        uploadedVideo?.processingStatus === "failed"
+          ? "Destination created, but reel video processing failed. The source video remains available."
+          : uploadedVideo?.processingStatus && uploadedVideo.processingStatus !== "ready"
+            ? "Destination created. Reel video is queued for processing."
+            : "Destination created successfully!"
+      );
       setShowModal(false);
       setPhotoFile(null);
       setVideoFile(null);
