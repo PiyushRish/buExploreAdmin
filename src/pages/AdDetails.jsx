@@ -9,7 +9,7 @@ import { validators, runValidators, validateMediaType } from "../utils/validator
 import { RequiredNotice, Req } from "../components/RequiredTag";
 import UploadProgressBar from "../components/UploadProgressBar";
 import { uploadFileDirectToR2 } from "../utils/r2DirectUpload.js";
-import { AdImagePreview, AdVideoPreview, VideoProcessingStatus, displayText, firstMedia, formatLabel, getMediaUrl } from "../components/AdMediaPreview.jsx";
+import { AdImagePreview, AdVideoPreview, LocalImagePreview, VideoProcessingStatus, displayText, firstMedia, formatLabel, getMediaUrl } from "../components/AdMediaPreview.jsx";
 
 const STATUS_OPTIONS = ["active", "paused", "draft", "scheduled", "ended"];
 
@@ -17,7 +17,7 @@ const getCreativeMedia = (content, type) => {
   const candidates = type === "video"
     ? [content?.videos, content?.video, content?.media, content?.creative]
     : [content?.photos, content?.images, content?.image, content?.photo, content?.banner, content?.media, content?.creative];
-  return candidates.map(firstMedia).find((media) => getMediaUrl(media, type)) || null;
+  return candidates.flatMap((candidate) => Array.isArray(candidate) ? candidate : [candidate]).find((media) => getMediaUrl(media, type)) || null;
 };
 const getVideoProcessingMedia = (content) => {
   const candidates = [content?.videos, content?.video, content?.media, content?.creative];
@@ -286,7 +286,7 @@ const AdDetails = ({ ad, onBack }) => {
                   <div className="w-full h-full flex flex-col items-center">
                     <span className="text-xs font-bold text-gray-500 mb-2 uppercase block w-full text-left">Current Image</span>
                     {imageFile ? (
-                      <img src={URL.createObjectURL(imageFile)} alt="Preview" className="w-full h-48 object-cover rounded-xl" />
+                      <LocalImagePreview file={imageFile} alt="Selected ad image" className="h-48 w-full rounded-xl" />
                     ) : getCreativeMedia(ad.content, "image") ? (
                       <AdImagePreview media={getCreativeMedia(ad.content, "image")} alt="Current ad" className="w-full h-48 object-cover rounded-xl" />
                     ) : (

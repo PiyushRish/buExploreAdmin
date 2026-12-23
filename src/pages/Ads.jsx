@@ -9,7 +9,7 @@ import FormField from "../components/FormField.jsx";
 import { validators, runValidators, validateMediaType } from "../utils/validators.js";
 import UploadProgressBar from "../components/UploadProgressBar.jsx";
 import { uploadFileDirectToR2 } from "../utils/r2DirectUpload.js";
-import { AdImagePreview, AdVideoPreview, VideoProcessingStatus, displayText, firstMedia, formatLabel, getMediaUrl } from "../components/AdMediaPreview.jsx";
+import { AdImagePreview, AdVideoPreview, LocalImagePreview, VideoProcessingStatus, displayText, firstMedia, formatLabel, getMediaUrl } from "../components/AdMediaPreview.jsx";
 
 const PLACEMENTS = [
   "feed_native",
@@ -53,7 +53,7 @@ const getCreativeMedia = (content, type) => {
   const candidates = type === "video"
     ? [content?.videos, content?.video, content?.media, content?.creative]
     : [content?.photos, content?.images, content?.image, content?.photo, content?.banner, content?.media, content?.creative];
-  return candidates.map(firstMedia).find((media) => getMediaUrl(media, type)) || null;
+  return candidates.flatMap((candidate) => Array.isArray(candidate) ? candidate : [candidate]).find((media) => getMediaUrl(media, type)) || null;
 };
 const getVideoProcessingMedia = (content) => {
   const candidates = [content?.videos, content?.video, content?.media, content?.creative];
@@ -660,7 +660,10 @@ const Ads = () => {
                   <ul className="space-y-2">
                     {imageFiles.map((file, index) => (
                       <li key={`${file.name}-${file.lastModified}-${index}`} className="flex items-center justify-between gap-3 rounded-lg bg-white px-3 py-2 text-xs text-gray-700">
-                        <span className="truncate">{file.name}</span>
+                        <div className="flex min-w-0 items-center gap-3">
+                          <LocalImagePreview file={file} alt={file.name} className="h-14 w-14 shrink-0 rounded-lg" />
+                          <span className="truncate">{file.name}</span>
+                        </div>
                         <button type="button" aria-label={`Remove ${file.name}`} onClick={() => { setImageFiles((files) => files.filter((_, fileIndex) => fileIndex !== index)); setAdFieldErrors((errors) => ({ ...errors, media: undefined })); }} className="shrink-0 rounded-md p-1 text-gray-500 hover:bg-red-50 hover:text-red-700">
                           <X size={15} />
                         </button>

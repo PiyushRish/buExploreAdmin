@@ -10,7 +10,7 @@ const Users = () => {
   const [filterTab, setFilterTab] = useState("all"); // "all", "active", "deleted"
   const [liveUsers, setLiveUsers] = useState(0);
 
-  const { data, isLoading } = useUsersQuery({ includeDeleted: true });
+  const { data, isLoading, isError, error, refetch, isFetching } = useUsersQuery({ includeDeleted: "true", limit: 100 });
 
   useEffect(() => {
     let socket;
@@ -75,7 +75,19 @@ const Users = () => {
   };
 
   if (isLoading) {
-    return <div className="p-8 font-bold text-center text-gray-500">Loading Users...</div>;
+    return <div className="p-8 font-bold text-center text-gray-500">Loading users...</div>;
+  }
+
+  if (isError) {
+    return (
+      <div className="mx-auto mt-10 max-w-2xl rounded-2xl border border-rose-200 bg-rose-50 p-6 text-center">
+        <h2 className="font-black text-rose-800">Could not load users</h2>
+        <p className="mt-2 text-sm text-rose-700">{error?.userMessage || error?.response?.data?.message || error?.message || "The user API request failed."}</p>
+        <button type="button" onClick={() => refetch()} disabled={isFetching} className="mt-4 rounded-xl bg-rose-700 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">
+          {isFetching ? "Retrying..." : "Retry request"}
+        </button>
+      </div>
+    );
   }
 
   return (
@@ -95,6 +107,10 @@ const Users = () => {
           </div>
 
           {/* Filter Tabs */}
+          <div className="flex items-center gap-2">
+          <button type="button" onClick={() => refetch()} disabled={isFetching} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 disabled:opacity-50" title="Refresh user list">
+            <RefreshCcw size={14} className={isFetching ? "animate-spin" : ""} /> Refresh
+          </button>
           <div className="flex items-center gap-1 bg-slate-100 p-1.5 rounded-xl border border-slate-200">
             <button
               onClick={() => setFilterTab("all")}
@@ -120,6 +136,7 @@ const Users = () => {
             >
               Scheduled Delete ({rawUsers.filter(u => u.isDeleted).length})
             </button>
+          </div>
           </div>
         </div>
 

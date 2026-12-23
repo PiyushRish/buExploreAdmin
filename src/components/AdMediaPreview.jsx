@@ -158,7 +158,13 @@ export const getMediaUrl = (media, type = "image", depth = 0) => {
     }
     return resolveMediaUrl(value);
   }
-  if (Array.isArray(media)) return getMediaUrl(media[0], type, depth + 1);
+  if (Array.isArray(media)) {
+    for (const item of media) {
+      const url = getMediaUrl(item, type, depth + 1);
+      if (url) return url;
+    }
+    return null;
+  }
   if (typeof media !== "object") return null;
 
   const keys = type === "video"
@@ -179,6 +185,22 @@ export const getMediaUrl = (media, type = "image", depth = 0) => {
     return getMediaUrl(quality, "video", depth + 1);
   }
   return null;
+};
+
+export const LocalImagePreview = ({ file, alt = "Selected ad image", className = "" }) => {
+  const [src, setSrc] = useState("");
+  useEffect(() => {
+    if (!file) {
+      setSrc("");
+      return undefined;
+    }
+    const objectUrl = URL.createObjectURL(file);
+    setSrc(objectUrl);
+    return () => URL.revokeObjectURL(objectUrl);
+  }, [file]);
+
+  if (!src) return <div className={`animate-pulse bg-slate-200 ${className}`} aria-label="Preparing image preview" />;
+  return <img src={src} alt={alt} className={`object-cover ${className}`} />;
 };
 
 export const AdImagePreview = ({ media, alt = "Ad creative", className = "" }) => {
