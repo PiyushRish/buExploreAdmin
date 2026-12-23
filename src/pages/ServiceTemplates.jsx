@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   Layers, Plus, Trash2, Edit, Loader2, Sparkles, X, Check,
   Eye, MousePointerClick, RefreshCw, Filter, FileCode, CheckCircle2,
@@ -20,6 +20,7 @@ import {
 } from "../mutations/serviceTemplateMutation.js";
 import UploadProgressBar from "../components/UploadProgressBar.jsx";
 import { uploadMultipleFilesDirectToR2 } from "../utils/r2DirectUpload.js";
+import PaginationControls from "../components/layout/PaginationControls.jsx";
 
 const CATEGORIES = [
   "restaurants/bars",
@@ -45,6 +46,8 @@ const ServiceTemplatesPage = () => {
   const [activeTab, setActiveTab] = useState("templates"); // "templates" | "custom_listings"
   const [selectedCategory, setSelectedCategory] = useState("ALL");
   const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(12);
 
   // ==========================================
   // Template Modal State
@@ -86,19 +89,25 @@ const ServiceTemplatesPage = () => {
   const {
     data: templatesData,
     isLoading: isTemplatesLoading,
+    isFetching: isTemplatesFetching,
     refetch: refetchTemplates,
   } = useServiceTemplatesQuery({
     category: selectedCategory === "ALL" ? undefined : selectedCategory,
     search: search || undefined,
+    page,
+    limit: pageSize,
   });
 
   const {
     data: listingsData,
     isLoading: isListingsLoading,
+    isFetching: isListingsFetching,
     refetch: refetchListings,
   } = useCustomServicesQuery({
     category: selectedCategory === "ALL" ? undefined : selectedCategory,
     search: search || undefined,
+    page,
+    limit: pageSize,
   });
 
   // Mutations
@@ -351,6 +360,34 @@ const ServiceTemplatesPage = () => {
 
   const templates = templatesData?.data || [];
   const listings = listingsData?.data || [];
+  const templatesTotal = templatesData?.total ?? templatesData?.count ?? templates.length;
+  const listingsTotal = listingsData?.total ?? listingsData?.count ?? listings.length;
+  const activeTotal = activeTab === "templates" ? templatesTotal : listingsTotal;
+
+  useEffect(() => {
+    const lastPage = Math.max(1, Math.ceil(activeTotal / pageSize));
+    if (page > lastPage) setPage(lastPage);
+  }, [activeTotal, page, pageSize]);
+
+  const changeTab = (tab) => {
+    setActiveTab(tab);
+    setPage(1);
+  };
+
+  const changeCategory = (category) => {
+    setSelectedCategory(category);
+    setPage(1);
+  };
+
+  const changeSearch = (value) => {
+    setSearch(value);
+    setPage(1);
+  };
+
+  const changePageSize = (size) => {
+    setPageSize(size);
+    setPage(1);
+  };
 
   return (
     <div className="space-y-6">
@@ -401,20 +438,20 @@ const ServiceTemplatesPage = () => {
       <div className="flex items-center justify-between border-b border-slate-200">
         <div className="flex items-center gap-4">
           <button
-            onClick={() => setActiveTab("templates")}
+            onClick={() => changeTab("templates")}
             className={`pb-3 text-xs sm:text-sm font-black transition relative cursor-pointer ${
               activeTab === "templates" ? "text-indigo-600 border-b-2 border-indigo-600" : "text-slate-400 hover:text-slate-700"
             }`}
           >
-            Subservice Templates ({templates.length})
+            Subservice Templates ({templatesTotal})
           </button>
           <button
-            onClick={() => setActiveTab("custom_listings")}
+            onClick={() => changeTab("custom_listings")}
             className={`pb-3 text-xs sm:text-sm font-black transition relative cursor-pointer ${
               activeTab === "custom_listings" ? "text-indigo-600 border-b-2 border-indigo-600" : "text-slate-400 hover:text-slate-700"
             }`}
           >
-            Published Custom Listings ({listings.length})
+            Custom Listings ({listingsTotal})
           </button>
         </div>
 
@@ -431,7 +468,7 @@ const ServiceTemplatesPage = () => {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
           <button
-            onClick={() => setSelectedCategory("ALL")}
+            onClick={() => changeCategory("ALL")}
             className={`px-3 py-1.5 rounded-xl text-xs font-bold transition whitespace-nowrap ${
               selectedCategory === "ALL" ? "bg-slate-900 text-white" : "bg-white text-slate-600 border border-slate-200"
             }`}
@@ -441,7 +478,7 @@ const ServiceTemplatesPage = () => {
           {CATEGORIES.map((cat) => (
             <button
               key={cat}
-              onClick={() => setSelectedCategory(cat)}
+              onClick={() => changeCategory(cat)}
               className={`px-3 py-1.5 rounded-xl text-xs font-bold transition whitespace-nowrap ${
                 selectedCategory === cat ? "bg-slate-900 text-white" : "bg-white text-slate-600 border border-slate-200"
               }`}
@@ -455,7 +492,7 @@ const ServiceTemplatesPage = () => {
           type="text"
           placeholder="Search by title, subservice, or key..."
           value={search}
-          onChange={(e) => setSearch(e.target.value)}
+          onChange={(e) => changeSearch(e.target.value)}
           className="px-3 py-1.5 text-xs bg-white border border-slate-200 rounded-xl focus:outline-hidden w-full sm:w-64"
         />
       </div>
@@ -547,6 +584,16 @@ const ServiceTemplatesPage = () => {
                 </div>
               ))}
             </div>
+          )}
+          {templatesTotal > 0 && (
+            <PaginationControls
+              page={page}
+              pageSize={pageSize}
+              total={templatesTotal}
+              isFetching={isTemplatesFetching}
+              onPageChange={setPage}
+              onPageSizeChange={changePageSize}
+            />
           )}
         </>
       )}
@@ -655,6 +702,16 @@ const ServiceTemplatesPage = () => {
                 );
               })}
             </div>
+          )}
+          {listingsTotal > 0 && (
+            <PaginationControls
+              page={page}
+              pageSize={pageSize}
+              total={listingsTotal}
+              isFetching={isListingsFetching}
+              onPageChange={setPage}
+              onPageSizeChange={changePageSize}
+            />
           )}
         </>
       )}

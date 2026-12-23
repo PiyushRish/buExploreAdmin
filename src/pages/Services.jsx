@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect } from "react";
 import {
   Folder, Layers, Plus, Trash2, Edit, Loader2, Sparkles, X, Check,
   ChevronRight, ArrowLeft, Hotel, Utensils, Car, ShieldAlert,
@@ -23,6 +23,7 @@ import UploadProgressBar from "../components/UploadProgressBar.jsx";
 import { uploadMultipleFilesDirectToR2 } from "../utils/r2DirectUpload.js";
 import ServiceVideoField from "../components/ServiceVideoField.jsx";
 import { AdVideoPreview } from "../components/AdMediaPreview.jsx";
+import PaginationControls from "../components/layout/PaginationControls.jsx";
 
 /* ─── 7 CORE SERVICE CATEGORIES ─── */
 const SERVICE_CATEGORIES = [
@@ -265,6 +266,8 @@ const ServicesPage = () => {
   const [subserviceStatusFilter, setSubserviceStatusFilter] = useState("all"); // "all" | "live" | "draft"
   const [objectStatusFilter, setObjectStatusFilter] = useState("all"); // "all" | "published" | "draft" | "archived"
   const [searchQuery, setSearchQuery] = useState("");
+  const [objectsPage, setObjectsPage] = useState(1);
+  const [objectsPageSize, setObjectsPageSize] = useState(12);
 
   // Subservice Category Modal State (Class creation only)
   const [showSubserviceModal, setShowSubserviceModal] = useState(false);
@@ -317,14 +320,25 @@ const ServicesPage = () => {
     refetch: refetchTemplates,
   } = useServiceTemplatesQuery({ all: "true", includeInactive: "true" });
 
+  const isCategoryListingsView = Boolean(selectedCategoryKey && !selectedSubserviceSlug && level2Tab === "live_objects");
+  const isSubserviceListingsView = Boolean(selectedCategoryKey && selectedSubserviceSlug);
+  const isPaginatedListingsView = isCategoryListingsView || isSubserviceListingsView;
+  const requestedStatus = isCategoryListingsView
+    ? "published"
+    : isSubserviceListingsView && objectStatusFilter !== "all"
+      ? objectStatusFilter
+      : "ALL";
   const {
     data: customServicesRes,
     isLoading: loadingCustomServices,
+    isFetching: fetchingCustomServices,
     refetch: refetchCustomServices,
   } = useCustomServicesQuery({
     category: selectedCategoryKey || undefined,
     subService: selectedSubserviceSlug || undefined,
-    status: "ALL",
+    status: requestedStatus,
+    ...(isPaginatedListingsView ? { page: objectsPage, limit: objectsPageSize } : {}),
+    ...(isPaginatedListingsView && searchQuery.trim() ? { search: searchQuery.trim() } : {}),
   });
 
   const createTemplateMut = useCreateServiceTemplateMutation();
@@ -437,36 +451,16 @@ const ServicesPage = () => {
     );
   }, [selectedSubserviceSlug, selectedCategoryKey, currentCategorySubservices, allTemplates]);
 
-  // Objects (Listings) belonging to this selected subservice
+  // Objects (Listings) belonging to this selected subservice. Filtering is
+  // performed by the API so the page is drawn from the complete result set.
   const currentSubserviceObjects = useMemo(() => {
     if (!selectedSubserviceSlug || !selectedCategoryKey) return [];
-
-    let list = allCustomServices.filter(
+    return allCustomServices.filter(
       (obj) =>
         obj.category === selectedCategoryKey &&
         obj.subService?.toLowerCase() === selectedSubserviceSlug.toLowerCase()
     );
-
-    if (objectStatusFilter === "published") {
-      list = list.filter((obj) => obj.status === "published");
-    } else if (objectStatusFilter === "draft") {
-      list = list.filter((obj) => obj.status === "draft");
-    } else if (objectStatusFilter === "archived") {
-      list = list.filter((obj) => obj.status === "archived");
-    }
-
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase();
-      list = list.filter(
-        (obj) =>
-          obj.title?.toLowerCase().includes(q) ||
-          obj.location?.city?.toLowerCase().includes(q) ||
-          obj.location?.address?.toLowerCase().includes(q)
-      );
-    }
-
-    return list;
-  }, [selectedSubserviceSlug, selectedCategoryKey, allCustomServices, objectStatusFilter, searchQuery]);
+  }, [selectedSubserviceSlug, selectedCategoryKey, allCustomServices]);
 
   // All Live / Published Objects across the entire selected category (For Level 2 Section 1)
   const categoryLiveObjects = useMemo(() => {
@@ -476,21 +470,24 @@ const ServicesPage = () => {
     );
   }, [selectedCategoryKey, allCustomServices]);
 
-  // Filtered Live Objects based on Search
-  const filteredCategoryLiveObjects = useMemo(() => {
-    let list = categoryLiveObjects;
-    if (searchQuery.trim() && level2Tab === "live_objects") {
-      const q = searchQuery.toLowerCase();
-      list = list.filter(
-        (obj) =>
-          obj.title?.toLowerCase().includes(q) ||
-          obj.subService?.toLowerCase().includes(q) ||
-          obj.location?.city?.toLowerCase().includes(q) ||
-          obj.location?.address?.toLowerCase().includes(q)
-      );
-    }
-    return list;
-  }, [categoryLiveObjects, searchQuery, level2Tab]);
+  // The category listing query is already filtered and paginated by the API.
+  const filteredCategoryLiveObjects = categoryLiveObjects;
+  const categoryListingsTotal = isCategoryListingsView
+    ? (customServicesRes?.total ?? categoryLiveObjects.length)
+    : categoryLiveObjects.length;
+  const subserviceListingsTotal = isSubserviceListingsView
+    ? (customServicesRes?.total ?? currentSubserviceObjects.length)
+    : currentSubserviceObjects.length;
+
+  useEffect(() => {
+    setObjectsPage(1);
+  }, [selectedCategoryKey, selectedSubserviceSlug, level2Tab, objectStatusFilter, searchQuery]);
+
+  useEffect(() => {
+    const total = isSubserviceListingsView ? subserviceListingsTotal : categoryListingsTotal;
+    const lastPage = Math.max(1, Math.ceil(total / objectsPageSize));
+    if (objectsPage > lastPage) setObjectsPage(lastPage);
+  }, [objectsPage, objectsPageSize, categoryListingsTotal, subserviceListingsTotal, isSubserviceListingsView]);
 
   // Live vs Draft subservices count for tabs
   const liveSubservicesCount = useMemo(() => {
@@ -1224,7 +1221,7 @@ const ServicesPage = () => {
                       : "text-emerald-700 hover:bg-emerald-100/60"
                   }`}
                 >
-                  <span>🟢 Published Listings ({categoryLiveObjects.length})</span>
+                  <span>🟢 Published Listings ({categoryListingsTotal})</span>
                 </button>
 
                 {/* Subservice Class Sections */}
@@ -1353,7 +1350,7 @@ const ServicesPage = () => {
                       <Eye size={15} />
                     </div>
                     <div>
-                      <span className="text-[10px] font-bold uppercase text-slate-400 block">Total Views</span>
+                      <span className="text-[10px] font-bold uppercase text-slate-400 block">Page Views</span>
                       <span className="text-sm font-black text-blue-900">
                         {categoryLiveObjects.reduce((acc, o) => acc + (Number(o.views) || 0), 0).toLocaleString()}
                       </span>
@@ -1365,7 +1362,7 @@ const ServicesPage = () => {
                       <Share2 size={15} />
                     </div>
                     <div>
-                      <span className="text-[10px] font-bold uppercase text-slate-400 block">Total Shares</span>
+                      <span className="text-[10px] font-bold uppercase text-slate-400 block">Page Shares</span>
                       <span className="text-sm font-black text-emerald-900">
                         {categoryLiveObjects.reduce((acc, o) => acc + (Number(o.shares) || 0), 0).toLocaleString()}
                       </span>
@@ -1377,7 +1374,7 @@ const ServicesPage = () => {
                       <MousePointer size={15} />
                     </div>
                     <div>
-                      <span className="text-[10px] font-bold uppercase text-slate-400 block">Inquiries / Clicks</span>
+                      <span className="text-[10px] font-bold uppercase text-slate-400 block">Page Clicks</span>
                       <span className="text-sm font-black text-purple-900">
                         {categoryLiveObjects.reduce((acc, o) => acc + (Number(o.clicks) || 0), 0).toLocaleString()}
                       </span>
@@ -1490,6 +1487,14 @@ const ServicesPage = () => {
                     );
                   })}
                 </div>
+                <PaginationControls
+                  page={objectsPage}
+                  pageSize={objectsPageSize}
+                  total={categoryListingsTotal}
+                  isFetching={fetchingCustomServices}
+                  onPageChange={setObjectsPage}
+                  onPageSizeChange={(size) => { setObjectsPageSize(size); setObjectsPage(1); }}
+                />
               </div>
             )
           ) : (
@@ -1783,7 +1788,7 @@ const ServicesPage = () => {
                     objectStatusFilter === "all" ? "bg-white text-slate-900 shadow-xs" : "text-slate-600 hover:text-slate-900"
                   }`}
                 >
-                  All Listings ({currentSubserviceObjects.length})
+                  All Listings ({objectStatusFilter === "all" ? subserviceListingsTotal : currentSubserviceObjects.length})
                 </button>
                 <button
                   onClick={() => setObjectStatusFilter("published")}
@@ -1982,6 +1987,16 @@ const ServicesPage = () => {
                 </div>
               ))}
             </div>
+          )}
+          {currentSubserviceObjects.length > 0 && (
+            <PaginationControls
+              page={objectsPage}
+              pageSize={objectsPageSize}
+              total={subserviceListingsTotal}
+              isFetching={fetchingCustomServices}
+              onPageChange={setObjectsPage}
+              onPageSizeChange={(size) => { setObjectsPageSize(size); setObjectsPage(1); }}
+            />
           )}
         </div>
       )}

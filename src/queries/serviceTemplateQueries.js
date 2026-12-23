@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import {
   getServiceTemplates,
   getServiceTemplateById,
@@ -10,6 +10,7 @@ export const useServiceTemplatesQuery = (params = {}) => {
   return useQuery({
     queryKey: ["serviceTemplates", params],
     queryFn: () => getServiceTemplates(params),
+    placeholderData: keepPreviousData,
     staleTime: 1000 * 60,
   });
 };
@@ -27,6 +28,7 @@ export const useCustomServicesQuery = (params = {}) => {
   return useQuery({
     queryKey: ["customServices", params],
     queryFn: () => getCustomServices(params),
+    placeholderData: keepPreviousData,
     staleTime: 1000 * 60,
   });
 };
