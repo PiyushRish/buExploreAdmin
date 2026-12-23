@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import {
   getPlaces,
   getReelsFeed,
@@ -11,6 +11,7 @@ export const usePlacesQuery = (params = {}) => {
   return useQuery({
     queryKey: ["places", params],
     queryFn: () => getPlaces(params),
+    placeholderData: keepPreviousData,
     refetchInterval: (query) => {
       const places = query.state.data?.places || [];
       return places.some((place) =>

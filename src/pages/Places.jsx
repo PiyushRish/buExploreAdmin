@@ -1,4 +1,4 @@
-import React, { useState, useContext, useMemo } from "react";
+import React, { useState, useContext, useMemo, useEffect } from "react";
 import {
   Heart,
   MapPin,
@@ -11,6 +11,8 @@ import {
   Loader2,
   Eye,
   Share2,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
 import { GenericListHeader } from "../components/layout/GenericListHeader.jsx";
 import { PlaceContext } from "../contextApi/places.jsx";
@@ -159,38 +161,53 @@ const Places = ({ onNavigateToReviews }) => {
   const [onlyDeleted, setOnlyDeleted] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState("");
   const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(12);
   const [showModal, setShowModal] = useState(false);
 
-  // Unified Query: Fetches places passing onlyDeleted flag explicitly
-  const { data, isLoading } = usePlacesQuery({ onlyDeleted, limit: 1000 });
+  const { data, isLoading, isFetching, isError, refetch } = usePlacesQuery({
+    page,
+    limit: pageSize,
+    onlyDeleted,
+    ...(selectedCategory && { category: selectedCategory }),
+    ...(search.trim() && { search: search.trim() }),
+  });
   const { mutateAsync: addPlace, isPending } = useAddPlaceMutation();
   const { notif, setNotif, sendIfEnabled, resetNotif } = useNotificationDraft("place");
 
   const allPlaces = useMemo(() => data?.places || [], [data?.places]);
+  const totalPlaces = data?.total ?? 0;
+  const totalPages = Math.max(1, data?.pages ?? Math.ceil(totalPlaces / pageSize));
 
-  // Real-time Overview Statistics across all Destinations
+  useEffect(() => {
+    if (!isFetching && page > totalPages) setPage(totalPages);
+  }, [isFetching, page, totalPages]);
+
+  // Summary totals for the current result set and the engagement shown on this page.
   const placeStats = useMemo(() => {
-    const totalCount = allPlaces.length;
+    const totalCount = totalPlaces;
     const totalViews = allPlaces.reduce((sum, p) => sum + (Number(p.views) || 0), 0);
     const totalLikes = allPlaces.reduce((sum, p) => sum + (Number(p.likes) || 0), 0);
     const totalShares = allPlaces.reduce((sum, p) => sum + (Number(p.shares) || 0), 0);
     const totalReviews = allPlaces.reduce((sum, p) => sum + (Array.isArray(p.reviews) ? p.reviews.length : 0), 0);
     return { totalCount, totalViews, totalLikes, totalShares, totalReviews };
-  }, [allPlaces]);
+  }, [allPlaces, totalPlaces]);
+  const places = allPlaces;
 
-  // Filter client-side by Category and Search Keyword
-  const places = allPlaces.filter((place) => {
-    const matchesSearch =
-      place.name?.toLowerCase().includes(search.toLowerCase()) ||
-      place.description?.toLowerCase().includes(search.toLowerCase()) ||
-      place.city?.toLowerCase().includes(search.toLowerCase());
+  const handleCategoryChange = (category) => {
+    setSelectedCategory(category);
+    setPage(1);
+  };
 
-    const matchesCategory =
-      !selectedCategory ||
-      place.category?.toLowerCase() === selectedCategory.toLowerCase();
+  const handleSearchChange = (value) => {
+    setSearch(value);
+    setPage(1);
+  };
 
-    return matchesSearch && matchesCategory;
-  });
+  const handleDeletedChange = (value) => {
+    setOnlyDeleted(value);
+    setPage(1);
+  };
 
   const [form, setForm] = useState({
     name: "",
@@ -338,21 +355,22 @@ const Places = ({ onNavigateToReviews }) => {
     <div className="min-h-screen bg-gray-50 py-8 px-6 font-sans">
       <div className="max-w-7xl mx-auto space-y-6">
         <GenericListHeader
+          title="Destinations"
+          subtitle="Browse and manage places by category, with search across the full catalog."
           searchValue={search}
-          onSearchChange={setSearch}
+          onSearchChange={handleSearchChange}
           searchPlaceholder="Search destinations by name, description, or city..."
           includeDeleted={onlyDeleted}
-          onIncludeDeletedChange={setOnlyDeleted}
+          onIncludeDeletedChange={handleDeletedChange}
           onAddClick={() => setShowModal(true)}
           addButtonLabel="Add Destination"
-          categories={CATEGORIES.map(cat => ({ 
+          categories={CATEGORIES.map(cat => ({
             label: cat, 
-            value: cat, 
-            count: allPlaces.filter(p => p.category?.toLowerCase() === cat.toLowerCase()).length 
+            value: cat,
           }))}
           selectedCategory={selectedCategory}
-          onCategoryChange={setSelectedCategory}
-          totalItemsCount={allPlaces.length}
+          onCategoryChange={handleCategoryChange}
+          totalItemsCount={totalPlaces}
         />
 
         {/* ─── DESTINATIONS REAL-TIME EXECUTIVE STATS HUB ─── */}
@@ -372,7 +390,7 @@ const Places = ({ onNavigateToReviews }) => {
           <div className="bg-white border border-blue-100 rounded-2xl p-4 shadow-xs flex items-center justify-between">
             <div>
               <span className="text-[10px] font-black uppercase tracking-wider text-blue-500 block mb-1">
-                Total Views
+                Views on page
               </span>
               <span className="text-2xl font-black text-blue-900">{placeStats.totalViews.toLocaleString()}</span>
             </div>
@@ -384,7 +402,7 @@ const Places = ({ onNavigateToReviews }) => {
           <div className="bg-white border border-rose-100 rounded-2xl p-4 shadow-xs flex items-center justify-between">
             <div>
               <span className="text-[10px] font-black uppercase tracking-wider text-rose-500 block mb-1">
-                Total Likes
+                Likes on page
               </span>
               <span className="text-2xl font-black text-rose-900">{placeStats.totalLikes.toLocaleString()}</span>
             </div>
@@ -396,7 +414,7 @@ const Places = ({ onNavigateToReviews }) => {
           <div className="bg-white border border-emerald-100 rounded-2xl p-4 shadow-xs flex items-center justify-between">
             <div>
               <span className="text-[10px] font-black uppercase tracking-wider text-emerald-600 block mb-1">
-                Total Shares
+                Shares on page
               </span>
               <span className="text-2xl font-black text-emerald-900">{placeStats.totalShares.toLocaleString()}</span>
             </div>
@@ -408,7 +426,7 @@ const Places = ({ onNavigateToReviews }) => {
           <div className="bg-white border border-amber-100 rounded-2xl p-4 shadow-xs col-span-2 sm:col-span-1 flex items-center justify-between">
             <div>
               <span className="text-[10px] font-black uppercase tracking-wider text-amber-600 block mb-1">
-                Total Reviews
+                Reviews on page
               </span>
               <span className="text-2xl font-black text-amber-900">{placeStats.totalReviews.toLocaleString()}</span>
             </div>
@@ -419,7 +437,18 @@ const Places = ({ onNavigateToReviews }) => {
         </div>
 
         {/* DESTINATIONS GRID */}
-        {places.length === 0 ? (
+        {isError ? (
+          <div className="rounded-2xl border border-rose-200 bg-rose-50 p-8 text-center">
+            <p className="font-bold text-rose-800">Destinations could not be loaded.</p>
+            <button
+              type="button"
+              onClick={() => refetch()}
+              className="mt-3 rounded-lg border border-rose-200 bg-white px-4 py-2 text-sm font-semibold text-rose-700 transition hover:bg-rose-100"
+            >
+              Try again
+            </button>
+          </div>
+        ) : places.length === 0 ? (
           <div className="bg-white p-12 rounded-2xl text-center border text-gray-400 font-semibold">
             No destinations match your search or filter criteria.
           </div>
@@ -432,6 +461,51 @@ const Places = ({ onNavigateToReviews }) => {
                 onNavigateToReviews={onNavigateToReviews}
               />
             ))}
+          </div>
+        )}
+
+        {totalPlaces > 0 && (
+          <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-sm sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-center gap-3 text-sm text-slate-600">
+              <span>
+                Showing <strong className="text-slate-900">{(page - 1) * pageSize + 1}–{Math.min(page * pageSize, totalPlaces)}</strong> of <strong className="text-slate-900">{totalPlaces.toLocaleString()}</strong>
+              </span>
+              {isFetching && <Loader2 size={15} className="animate-spin text-blue-600" aria-label="Loading destinations" />}
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-3 sm:justify-end">
+              <label className="flex items-center gap-2 text-xs font-semibold text-slate-500">
+                Rows per page
+                <select
+                  value={pageSize}
+                  onChange={(event) => {
+                    setPageSize(Number(event.target.value));
+                    setPage(1);
+                  }}
+                  className="rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-sm font-semibold text-slate-700 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
+                >
+                  {[12, 24, 48, 100].map((size) => <option key={size} value={size}>{size}</option>)}
+                </select>
+              </label>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setPage((current) => Math.max(1, current - 1))}
+                  disabled={page <= 1 || isFetching}
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <ChevronLeft size={16} /> Previous
+                </button>
+                <span className="min-w-20 text-center text-sm font-bold text-slate-700">{page} / {totalPages}</span>
+                <button
+                  type="button"
+                  onClick={() => setPage((current) => Math.min(totalPages, current + 1))}
+                  disabled={page >= totalPages || isFetching}
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  Next <ChevronRight size={16} />
+                </button>
+              </div>
+            </div>
           </div>
         )}
       </div>
