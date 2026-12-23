@@ -1,6 +1,6 @@
-import React, { useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Film, Play, Megaphone, Tag, Loader2 } from "lucide-react";
-import { useReelsFeedQuery } from "../queries/placeQueries.js";
+import { useInfiniteReelsFeedQuery } from "../queries/placeQueries.js";
 
 const CATEGORIES = [
   "Heritage",
@@ -13,12 +13,42 @@ const CATEGORIES = [
 
 const ReelsFeed = () => {
   const [selectedCategory, setSelectedCategory] = useState("");
-  const [lastId, setLastId] = useState(null);
+  const scrollContainerRef = useRef(null);
+  const loadMoreRef = useRef(null);
+  const {
+    data,
+    isLoading,
+    isError,
+    isFetchNextPageError,
+    isFetchingNextPage,
+    hasNextPage,
+    fetchNextPage,
+  } = useInfiniteReelsFeedQuery(selectedCategory, 10, 4);
 
-  // Start with the complete feed and advance by the backend cursor.
-  const { data, isLoading, isError } = useReelsFeedQuery(selectedCategory, 1, 10, 4, lastId);
+  const finalItems = useMemo(() => {
+    const seen = new Set();
+    return (data?.pages || []).flatMap((page) => page?.data || page?.places || []).filter((item) => {
+      const id = item?._id || item?.adId;
+      if (!id) return true;
+      const key = `${item.type || "Place"}:${id}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  }, [data?.pages]);
+  const feedWrapped = Boolean(data?.pages?.some((page) => page?.wrapped));
 
-  const finalItems = Array.isArray(data) ? data : (data?.data || data?.places || []);
+  useEffect(() => {
+    const root = scrollContainerRef.current;
+    const sentinel = loadMoreRef.current;
+    if (!root || !sentinel || !hasNextPage || isFetchingNextPage) return undefined;
+
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) fetchNextPage();
+    }, { root, rootMargin: "400px 0px" });
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [fetchNextPage, hasNextPage, isFetchingNextPage]);
 
   return (
     <div className="min-h-screen bg-gray-50 py-6 px-3 sm:px-6 font-sans">
@@ -37,7 +67,7 @@ const ReelsFeed = () => {
             <Tag size={16} className="text-gray-500 ml-2 flex-shrink-0" />
             <select
               value={selectedCategory}
-              onChange={(e) => { setSelectedCategory(e.target.value); setLastId(null); }}
+              onChange={(e) => setSelectedCategory(e.target.value)}
               className="bg-transparent border-none font-bold text-sm text-gray-800 outline-none cursor-pointer pr-4 flex-1 sm:flex-none"
             >
               <option value="">All Categories</option>
@@ -58,7 +88,7 @@ const ReelsFeed = () => {
             Failed to load the feed. Check your connection or backend logic.
           </div>
         ) : (
-          <div className="h-[80vh] overflow-y-auto snap-y snap-mandatory pb-10 flex flex-col items-center hide-scrollbar">
+          <div ref={scrollContainerRef} className="h-[80vh] overflow-y-auto snap-y snap-mandatory pb-10 flex flex-col items-center hide-scrollbar">
             {finalItems.length === 0 ? (
               <div className="bg-white p-16 rounded-2xl text-center border shadow-sm flex flex-col items-center justify-center">
                 <Film size={48} className="text-gray-300 mb-4" />
@@ -67,14 +97,14 @@ const ReelsFeed = () => {
               </div>
             ) : (
               <div className="w-full flex flex-col items-center">
-                {finalItems.map((item, index) => {
+                {finalItems.map((item) => {
                   if (item.type === "Ad") {
                     // AD CARD
                     const adVideoUrl = item.content?.videos?.[0]?.url;
                     const adPhotoUrl = item.content?.photos?.[0]?.url;
 
                     return (
-                      <div key={`ad-${item._id}-${index}`} className="snap-start snap-always w-full max-w-sm h-[80vh] my-4 bg-black rounded-3xl shadow-2xl overflow-hidden flex flex-col shrink-0 relative group border border-gray-800">
+                      <div key={`ad-${item._id}`} className="snap-start snap-always w-full max-w-sm h-[80vh] my-4 bg-black rounded-3xl shadow-2xl overflow-hidden flex flex-col shrink-0 relative group border border-gray-800">
                         <div className="relative flex-grow bg-black w-full h-full">
                           {adVideoUrl ? (
                             <video 
@@ -118,7 +148,7 @@ const ReelsFeed = () => {
                     const photoUrl = item.photos?.[0]?.url;
 
                     return (
-                      <div key={`place-${item._id}-${index}`} className="snap-start snap-always w-full max-w-sm h-[80vh] my-4 bg-black rounded-3xl shadow-2xl overflow-hidden flex flex-col shrink-0 relative group">
+                      <div key={`place-${item._id}`} className="snap-start snap-always w-full max-w-sm h-[80vh] my-4 bg-black rounded-3xl shadow-2xl overflow-hidden flex flex-col shrink-0 relative group">
                         <div className="relative flex-grow bg-black w-full h-full">
                           {videoUrl ? (
                             <video 
@@ -158,18 +188,17 @@ const ReelsFeed = () => {
                 })}
               </div>
             )}
-          </div>
-        )}
-
-        {!isLoading && !isError && finalItems.length > 0 && (
-          <div className="flex items-center justify-between rounded-2xl border bg-white p-4 shadow-sm">
-            <span className="text-xs font-medium text-gray-500">
-              {data?.wrapped ? "Feed wrapped to the beginning without repeating a reel in this batch." : "Showing the current feed batch."}
-            </span>
-            <div className="flex gap-2">
-              <button type="button" onClick={() => setLastId(null)} disabled={!lastId} className="rounded-xl border px-4 py-2 text-sm font-bold text-gray-700 disabled:opacity-40">Restart feed</button>
-              <button type="button" onClick={() => setLastId(data?.lastId || null)} disabled={!data?.lastId} className="rounded-xl bg-indigo-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-40">Next 10</button>
-            </div>
+            {finalItems.length > 0 && (
+              <div ref={loadMoreRef} className="flex min-h-16 w-full items-center justify-center py-4 text-xs font-semibold text-gray-500" aria-live="polite">
+                {isFetchingNextPage ? (
+                  <span className="flex items-center gap-2"><Loader2 size={16} className="animate-spin" /> Loading more reels…</span>
+                ) : isFetchNextPageError ? (
+                  <button type="button" onClick={() => fetchNextPage()} className="rounded-lg border bg-white px-4 py-2 text-indigo-700">Couldn’t load more. Retry</button>
+                ) : feedWrapped || !hasNextPage ? (
+                  <span>End of the available feed</span>
+                ) : null}
+              </div>
+            )}
           </div>
         )}
       </div>

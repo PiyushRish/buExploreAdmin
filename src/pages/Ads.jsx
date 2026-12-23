@@ -464,7 +464,7 @@ const Ads = () => {
 
         {/* Detail View: Ads inside Active Campaign */}
         {activeCampaign && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5 sm:gap-8">
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5 sm:gap-6">
             {isLoadingAds && !adsData ? (
               <div className="col-span-full rounded-xl border bg-white p-8 text-center text-sm font-semibold text-gray-500">Loading this campaign’s ads…</div>
             ) : campaignAds.length === 0 ? (
@@ -476,7 +476,7 @@ const Ads = () => {
                 onClick={() => setSelectedAd(ad)}
                 className="bg-white rounded-2xl shadow-lg overflow-hidden border border-gray-100 transition-all duration-300 hover:shadow-2xl flex flex-col h-full cursor-pointer group"
               >
-                <div className="relative h-48 bg-gray-900 flex items-center justify-center overflow-hidden">
+                <div className="relative min-h-48 max-h-[26rem] bg-gray-900 flex items-center justify-center overflow-hidden">
                   {ad.content?.creativeFormat === "text_only" ? (
                     <div className="w-full h-full bg-gradient-to-br from-indigo-100 to-purple-200 flex flex-col items-center justify-center p-6 text-center">
                       <Megaphone size={32} className="text-indigo-400 mb-2 opacity-50" />
@@ -492,7 +492,7 @@ const Ads = () => {
                   ) ? (
                     <AdVideoPreview media={getCreativeMedia(ad.content, "video")} controls={false} autoPlay loop muted className="w-full h-full object-cover group-hover:scale-105 transition-transform" />
                   ) : getCreativeMedia(ad.content, "image") ? (
-                    <AdImagePreview media={getCreativeMedia(ad.content, "image")} alt="Ad creative" className="w-full h-full object-cover group-hover:scale-105 transition-transform" />
+                    <AdImagePreview media={getCreativeMedia(ad.content, "image")} alt="Ad creative" fit="contain" adaptive className="w-full max-h-[26rem] group-hover:scale-[1.01] transition-transform" />
                   ) : (
                     <div className="w-full h-full bg-gray-800 flex items-center justify-center">
                       <Megaphone size={40} className="text-purple-400 opacity-50" />
@@ -558,7 +558,7 @@ const Ads = () => {
       {/* Ad Modal */}
       {showAdModal && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl p-6 max-h-[90vh] overflow-y-auto space-y-4">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-5xl p-6 sm:p-8 max-h-[92vh] overflow-y-auto space-y-5">
             <div className="flex justify-between items-center border-b pb-3">
               <h2 className="text-xl font-bold">New Ad Placement</h2>
               <button type="button" onClick={closeAdModal} disabled={createAdMutation.isPending} aria-label={isUploadingR2 ? "Cancel upload and discard ad draft" : "Close and discard ad draft"} title={createAdMutation.isPending ? "Ad is being saved" : isUploadingR2 ? "Cancel upload and discard draft" : "Close and discard draft"} className="rounded-lg p-1 text-gray-500 hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-40"><X size={20} /></button>

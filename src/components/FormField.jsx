@@ -30,10 +30,10 @@ const FormField = ({
   const showSuccess = touched && !error && valid;
 
   return (
-    <div className={`flex flex-col gap-1 ${className}`}>
+    <div className={`flex min-w-0 flex-col gap-1 ${className}`}>
       {/* Label row */}
       {label && (
-        <label className="flex items-center gap-1.5 text-[10px] font-bold text-gray-500 uppercase tracking-wider">
+        <label className="flex min-w-0 flex-wrap items-center gap-1.5 text-[10px] font-bold text-gray-500 uppercase tracking-wider">
           {label}
           {required && <span className="text-red-500 font-extrabold text-xs leading-none">*</span>}
           {optional && <span className="text-[9px] font-semibold text-gray-400 normal-case tracking-normal bg-gray-100 px-1.5 py-0.5 rounded-full">optional</span>}
@@ -41,7 +41,7 @@ const FormField = ({
       )}
 
       {/* Input wrapper with dynamic border color */}
-      <div className={`relative rounded-xl ring-1 transition-all duration-200
+      <div className={`relative min-w-0 rounded-xl ring-1 transition-all duration-200
         ${showError   ? "ring-red-400 bg-red-50/30"    : ""}
         ${showSuccess ? "ring-green-400 bg-green-50/20" : ""}
         ${!showError && !showSuccess ? "ring-gray-200 focus-within:ring-indigo-400" : ""}
@@ -52,7 +52,7 @@ const FormField = ({
             ? React.cloneElement(child, {
                 className: [
                   child.props.className || "",
-                  "border-0 ring-0 outline-none bg-transparent w-full",
+                  "box-border min-w-0 border-0 ring-0 outline-none bg-transparent w-full",
                 ].join(" "),
               })
             : child

@@ -65,7 +65,7 @@ export const GenericListHeader = ({
                 : "bg-gray-100 text-gray-600 hover:bg-gray-200"
             }`}
           >
-            All ({totalItemsCount})
+            All ({totalItemsCount ?? "…"})
           </button>
 
           {categories.map((cat) => (
@@ -78,7 +78,7 @@ export const GenericListHeader = ({
                   : "bg-gray-100 text-gray-600 hover:bg-gray-200"
               }`}
             >
-              {cat.label} {cat.count !== undefined ? `(${cat.count})` : ""}
+              {cat.label} {cat.count !== undefined && cat.count !== null ? `(${cat.count})` : "(…)"}
             </button>
           ))}
         </div>

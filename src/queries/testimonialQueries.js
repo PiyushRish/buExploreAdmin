@@ -1,14 +1,15 @@
 
 
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 
 // import { getAds } from "../api/ads.api";
 import { getTestimonials } from "../api/testimonial.api";
 
-export const useTestimonialsQuery = () => {
+export const useTestimonialsQuery = (params = {}) => {
   return useQuery({
-    queryKey: ["testimonials"],
-    queryFn: getTestimonials,
-    staleTime: 1000 * 60, // optional
+    queryKey: ["testimonials", params],
+    queryFn: () => getTestimonials(params),
+    placeholderData: keepPreviousData,
+    staleTime: 1000 * 60,
   });
 };

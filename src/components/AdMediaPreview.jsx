@@ -216,15 +216,15 @@ const getMediaUrlCandidates = (media, type = "image", depth = 0, candidates = []
   }
   if (typeof media !== "object") return candidates;
 
-  // Prefer the configured public R2 URL for R2 records. Some older records
-  // contain an API or presigned URL that has expired while their stable key remains valid.
-  const r2KeyUrl = getR2KeyUrl(media, depth + 1);
-  if (r2KeyUrl) add(r2KeyUrl);
-
+  // Prefer the exact URL returned by the API. The configured R2 base can differ
+  // between local, staging, and production; use the stable R2 key as fallback.
   const keys = type === "video"
     ? ["mp4_url", "mp4Url", "preroll_url", "prerollUrl", "url", "hls_url", "hlsUrl", "secure_url", "secureUrl", "video_url", "videoUrl", "src", "playbackUrl", "playback_url"]
     : ["url", "secure_url", "secureUrl", "src", "imageUrl", "image_url", "asset_url", "assetUrl", "photoUrl", "thumbnail", "path"];
   for (const key of keys) add(media[key]);
+
+  const r2KeyUrl = getR2KeyUrl(media, depth + 1);
+  if (r2KeyUrl) add(r2KeyUrl);
 
   if (Array.isArray(media.qualities || media.variants)) {
     const variants = [...(media.qualities || media.variants)];
@@ -237,7 +237,7 @@ const getMediaUrlCandidates = (media, type = "image", depth = 0, candidates = []
   return candidates;
 };
 
-export const LocalImagePreview = ({ file, alt = "Selected ad image", className = "" }) => {
+export const LocalImagePreview = ({ file, alt = "Selected ad image", className = "", fit = "cover" }) => {
   const [src, setSrc] = useState("");
   useEffect(() => {
     if (!file) {
@@ -250,18 +250,20 @@ export const LocalImagePreview = ({ file, alt = "Selected ad image", className =
   }, [file]);
 
   if (!src) return <div className={`animate-pulse bg-slate-200 ${className}`} aria-label="Preparing image preview" />;
-  return <img src={src} alt={alt} className={`object-cover ${className}`} />;
+  return <img src={src} alt={alt} className={`${fit === "contain" ? "object-contain" : "object-cover"} ${className}`} />;
 };
 
-export const AdImagePreview = ({ media, alt = "Ad creative", className = "" }) => {
+export const AdImagePreview = ({ media, alt = "Ad creative", className = "", fit = "cover", adaptive = false }) => {
   const [candidateIndex, setCandidateIndex] = useState(0);
   const [loaded, setLoaded] = useState(false);
+  const [dimensions, setDimensions] = useState(null);
   const candidates = getMediaUrlCandidates(media, "image");
   const candidateSignature = candidates.join("|");
   const src = candidates[candidateIndex];
   useEffect(() => {
     setCandidateIndex(0);
     setLoaded(false);
+    setDimensions(null);
   }, [candidateSignature]);
 
   if (!src) {
@@ -272,18 +274,24 @@ export const AdImagePreview = ({ media, alt = "Ad creative", className = "" }) =
     );
   }
   return (
-    <div className={`relative overflow-hidden ${className}`}>
+    <div
+      className={`relative overflow-hidden ${adaptive ? "min-h-48" : ""} ${className}`}
+      style={adaptive ? { aspectRatio: dimensions ? `${dimensions.width} / ${dimensions.height}` : "4 / 3" } : undefined}
+    >
       {!loaded && <div aria-hidden="true" className="absolute inset-0 animate-pulse bg-slate-700/70" />}
       <img
         src={src}
         alt={alt}
-        onLoad={() => setLoaded(true)}
+        onLoad={(event) => {
+          setDimensions({ width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight });
+          setLoaded(true);
+        }}
         onError={() => {
           setLoaded(false);
           setCandidateIndex((index) => index + 1);
         }}
-        className={`absolute inset-0 h-full w-full object-cover ${loaded ? "opacity-100" : "opacity-0"} transition-opacity duration-200`}
-        loading="lazy"
+        className={`absolute inset-0 h-full w-full ${fit === "contain" ? "object-contain" : "object-cover"} ${loaded ? "opacity-100" : "opacity-0"} transition-opacity duration-200`}
+        loading={adaptive ? "eager" : "lazy"}
       />
     </div>
   );

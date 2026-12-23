@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useCallback } from "react";
+import React, { useState, useMemo, useCallback, useEffect } from "react";
 import {
   Heart, Trash2, Search, MessageSquare,
   MapPin, ArrowUpDown, Clock, TrendingUp,
@@ -386,6 +386,7 @@ const PlaceReviews = ({ initialPlace = null, onBackToPlace = null }) => {
   const [placeCategory, setPlaceCategory]         = useState("All");
   const [selectedPlace, setSelectedPlace]         = useState(initialPlace);
   const [reviewSearch, setReviewSearch]           = useState("");
+  const [debouncedReviewSearch, setDebouncedReviewSearch] = useState("");
   const [starFilter, setStarFilter]               = useState("all");
   const [sort, setSort]                           = useState("newest");
   const [page, setPage]                           = useState(1);
@@ -393,6 +394,11 @@ const PlaceReviews = ({ initialPlace = null, onBackToPlace = null }) => {
   const [reviewToDelete, setReviewToDelete]       = useState(null);
 
   const LIMIT = 30;
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedReviewSearch(reviewSearch.trim()), 250);
+    return () => window.clearTimeout(timer);
+  }, [reviewSearch]);
 
   /* Query: All destinations */
   const { data: placesData, isLoading: loadingPlaces } = useQuery({
@@ -438,8 +444,14 @@ const PlaceReviews = ({ initialPlace = null, onBackToPlace = null }) => {
     isFetching: fetchingReviews,
     refetch: refetchReviews,
   } = useQuery({
-    queryKey: ["placeReviews", selectedPlace?._id, page, LIMIT],
-    queryFn: () => getPlaceReviews(selectedPlace._id, { page, limit: LIMIT }),
+    queryKey: ["placeReviews", selectedPlace?._id, page, LIMIT, debouncedReviewSearch, starFilter, sort],
+    queryFn: () => getPlaceReviews(selectedPlace._id, {
+      page,
+      limit: LIMIT,
+      ...(debouncedReviewSearch ? { search: debouncedReviewSearch } : {}),
+      ...(starFilter !== "all" ? { rating: starFilter } : {}),
+      sort,
+    }),
     enabled: !!selectedPlace?._id,
     staleTime: 20_000,
   });
@@ -468,17 +480,6 @@ const PlaceReviews = ({ initialPlace = null, onBackToPlace = null }) => {
   const processedReviews = useMemo(() => {
     let list = [...rawReviews];
 
-    // Search filter
-    if (reviewSearch.trim()) {
-      const query = reviewSearch.toLowerCase().trim();
-      list = list.filter((r) => {
-        const comment = (r.comment || "").toLowerCase();
-        const author = (r.user?.name || r.userName || "").toLowerCase();
-        const email = (r.user?.email || "").toLowerCase();
-        return comment.includes(query) || author.includes(query) || email.includes(query);
-      });
-    }
-
     if (starFilter !== "all") {
       list = list.filter((review) => Number(review.rating) === Number(starFilter));
     }
@@ -499,16 +500,26 @@ const PlaceReviews = ({ initialPlace = null, onBackToPlace = null }) => {
     }
 
     return list;
-  }, [rawReviews, reviewSearch, starFilter, sort]);
+  }, [rawReviews, starFilter, sort]);
+
+  const reviewsQueryKey = [
+    "placeReviews",
+    selectedPlace?._id,
+    page,
+    LIMIT,
+    debouncedReviewSearch,
+    starFilter,
+    sort,
+  ];
 
   /* Mutation: Like Review */
   const likeMut = useMutation({
     mutationFn: ({ placeId, reviewId }) => likeReview(placeId, reviewId),
     onMutate: async ({ reviewId }) => {
       await queryClient.cancelQueries({ queryKey: ["placeReviews", selectedPlace._id] });
-      const prevData = queryClient.getQueryData(["placeReviews", selectedPlace._id, page, LIMIT]);
+      const prevData = queryClient.getQueryData(reviewsQueryKey);
 
-      queryClient.setQueryData(["placeReviews", selectedPlace._id, page, LIMIT], (old) => {
+      queryClient.setQueryData(reviewsQueryKey, (old) => {
         if (!old) return old;
         return {
           ...old,
@@ -530,7 +541,7 @@ const PlaceReviews = ({ initialPlace = null, onBackToPlace = null }) => {
     },
     onError: (_err, _vars, context) => {
       if (context?.prevData) {
-        queryClient.setQueryData(["placeReviews", selectedPlace._id, page, LIMIT], context.prevData);
+        queryClient.setQueryData(reviewsQueryKey, context.prevData);
       }
       toast.error("Could not update like status.");
     },
@@ -776,7 +787,10 @@ const PlaceReviews = ({ initialPlace = null, onBackToPlace = null }) => {
                   <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                   <input
                     value={reviewSearch}
-                    onChange={(e) => setReviewSearch(e.target.value)}
+                    onChange={(e) => {
+                      setReviewSearch(e.target.value);
+                      setPage(1);
+                    }}
                     placeholder="Search comment or user..."
                     className="w-full pl-8 pr-7 py-1.5 text-xs border border-slate-200 rounded-xl bg-slate-50 focus:bg-white focus:border-indigo-400 outline-none transition"
                   />
@@ -795,7 +809,10 @@ const PlaceReviews = ({ initialPlace = null, onBackToPlace = null }) => {
                   <span className="text-xs text-slate-400 font-semibold">Sort by:</span>
                   <select
                     value={sort}
-                    onChange={(e) => setSort(e.target.value)}
+                    onChange={(e) => {
+                      setSort(e.target.value);
+                      setPage(1);
+                    }}
                     className="bg-white border border-slate-200 rounded-xl text-xs font-bold text-slate-700 py-1.5 px-3 outline-none cursor-pointer hover:border-slate-300"
                   >
                     {SORT_OPTIONS.map((opt) => (
@@ -809,7 +826,10 @@ const PlaceReviews = ({ initialPlace = null, onBackToPlace = null }) => {
                   Rating:
                   <select
                     value={starFilter}
-                    onChange={(e) => setStarFilter(e.target.value)}
+                    onChange={(e) => {
+                      setStarFilter(e.target.value);
+                      setPage(1);
+                    }}
                     className="bg-white border border-slate-200 rounded-xl text-xs font-bold text-slate-700 py-1.5 px-3 outline-none cursor-pointer hover:border-slate-300"
                   >
                     <option value="all">All stars</option>

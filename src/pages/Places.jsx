@@ -1,4 +1,5 @@
 import React, { useState, useContext, useMemo, useEffect } from "react";
+import { useQueries } from "@tanstack/react-query";
 import {
   Heart,
   MapPin,
@@ -17,6 +18,7 @@ import {
 import { GenericListHeader } from "../components/layout/GenericListHeader.jsx";
 import { PlaceContext } from "../contextApi/places.jsx";
 import { usePlacesQuery } from "../queries/placeQueries.js";
+import { getPlaces } from "../api/places.api.js";
 import toast from "react-hot-toast";
 import { useAddPlaceMutation } from "../mutations/placeMutation.js";
 import { Req, RequiredNotice } from "../components/RequiredTag.jsx";
@@ -172,12 +174,29 @@ const Places = ({ onNavigateToReviews }) => {
     ...(selectedCategory && { category: selectedCategory }),
     ...(search.trim() && { search: search.trim() }),
   });
+  const countFilters = { onlyDeleted };
+  const categoryCountQueries = useQueries({
+    queries: [
+      { queryKey: ["places", "tab-count", "all", countFilters], queryFn: () => getPlaces({ page: 1, limit: 1, ...countFilters }), staleTime: 30_000 },
+      ...CATEGORIES.map((category) => ({
+        queryKey: ["places", "tab-count", category, countFilters],
+        queryFn: () => getPlaces({ page: 1, limit: 1, category, ...countFilters }),
+        staleTime: 30_000,
+      })),
+    ],
+  });
   const { mutateAsync: addPlace, isPending } = useAddPlaceMutation();
   const { notif, setNotif, sendIfEnabled, resetNotif } = useNotificationDraft("place");
 
   const allPlaces = useMemo(() => data?.places || [], [data?.places]);
   const totalPlaces = data?.total ?? 0;
   const totalPages = Math.max(1, data?.pages ?? Math.ceil(totalPlaces / pageSize));
+  const allPlacesCount = categoryCountQueries[0]?.data?.total ?? (selectedCategory ? null : totalPlaces);
+  const categoriesWithCounts = CATEGORIES.map((category, index) => ({
+    label: category,
+    value: category,
+    count: categoryCountQueries[index + 1]?.data?.total ?? (selectedCategory === category ? totalPlaces : null),
+  }));
 
   useEffect(() => {
     if (!isFetching && page > totalPages) setPage(totalPages);
@@ -364,13 +383,10 @@ const Places = ({ onNavigateToReviews }) => {
           onIncludeDeletedChange={handleDeletedChange}
           onAddClick={() => setShowModal(true)}
           addButtonLabel="Add Destination"
-          categories={CATEGORIES.map(cat => ({
-            label: cat, 
-            value: cat,
-          }))}
+          categories={categoriesWithCounts}
           selectedCategory={selectedCategory}
           onCategoryChange={handleCategoryChange}
-          totalItemsCount={totalPlaces}
+          totalItemsCount={allPlacesCount}
         />
 
         {/* ─── DESTINATIONS REAL-TIME EXECUTIVE STATS HUB ─── */}

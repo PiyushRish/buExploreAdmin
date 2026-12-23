@@ -1,4 +1,4 @@
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import {
   getPlaces,
   getReelsFeed,
@@ -21,11 +21,18 @@ export const usePlacesQuery = (params = {}) => {
   });
 };
 
-// 2. Reels Feed Query
-export const useReelsFeedQuery = (categoryId = "", page = 1, limit = 10, adInterval = 4, lastId = null) => {
-  return useQuery({
-    queryKey: ["reels", categoryId, page, limit, adInterval, lastId],
-    queryFn: () => getReelsFeed(categoryId, page, limit, adInterval, lastId),
+// Reels feed pages load as the admin scrolls. Stop after the API reports a wrap,
+// so previewing a circular production feed does not keep appending the same reels.
+export const useInfiniteReelsFeedQuery = (categoryId = "", limit = 10, adInterval = 4) => {
+  return useInfiniteQuery({
+    queryKey: ["reels", "infinite", categoryId, limit, adInterval],
+    initialPageParam: null,
+    queryFn: ({ pageParam }) => getReelsFeed(categoryId, 1, limit, adInterval, pageParam),
+    getNextPageParam: (lastPage) => {
+      if (!lastPage?.hasMore || lastPage?.wrapped || !lastPage?.lastId) return undefined;
+      return lastPage.lastId;
+    },
+    retry: false,
   });
 };
 

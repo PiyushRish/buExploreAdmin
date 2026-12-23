@@ -1,7 +1,7 @@
 import axiosClient from "./axiosClient";
 
-export const getTestimonials = async () => {
-  const res = await axiosClient.get("/testimonials/getTestimonials");
+export const getTestimonials = async (params = {}) => {
+  const res = await axiosClient.get("/testimonials/getTestimonials", { params });
   return res.data;
 };
 

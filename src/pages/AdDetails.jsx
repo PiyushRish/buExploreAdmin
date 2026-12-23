@@ -236,9 +236,9 @@ const AdDetails = ({ ad, onBack }) => {
         <UploadProgressBar isUploading={updateAdMutation.isPending || isUploadingR2} className="mt-3" />
       </div>
 
-      <div className="flex-1 overflow-y-auto p-8 space-y-8 max-w-5xl mx-auto w-full">
+      <div className="flex-1 overflow-y-auto p-4 sm:p-6 xl:p-8 space-y-8 max-w-7xl mx-auto w-full">
         {/* ANALYTICS STATS CARDS */}
-        <div className="grid grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 sm:gap-6">
           <div className="bg-white p-5 rounded-2xl border shadow-sm">
             <span className="text-[10px] font-extrabold text-gray-400 uppercase tracking-widest block">Total Impressions</span>
             <div className="text-3xl font-black text-gray-900 mt-1 flex items-center gap-2">
@@ -265,7 +265,7 @@ const AdDetails = ({ ad, onBack }) => {
         )}
 
         {/* EDIT FORM */}
-        <div className="bg-white p-8 rounded-2xl border shadow-sm space-y-6">
+        <div className="bg-white p-5 sm:p-8 rounded-2xl border shadow-sm space-y-6">
           <div className="flex justify-between items-center border-b pb-4">
             <div>
               <h1 className="text-2xl font-black text-gray-900">Edit Ad Details</h1>
@@ -275,7 +275,7 @@ const AdDetails = ({ ad, onBack }) => {
 
           <RequiredNotice />
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div className="grid min-w-0 grid-cols-1 xl:grid-cols-2 gap-6 xl:gap-8">
             {/* LEFT COLUMN: Media Preview & Upload */}
             <div className="space-y-6">
               <div className="bg-gray-100 rounded-2xl p-4 border flex flex-col items-center justify-center relative overflow-hidden min-h-[300px]">
@@ -297,9 +297,9 @@ const AdDetails = ({ ad, onBack }) => {
                   <div className="w-full h-full flex flex-col items-center">
                     <span className="text-xs font-bold text-gray-500 mb-2 uppercase block w-full text-left">Current Image</span>
                     {imageFile ? (
-                      <LocalImagePreview file={imageFile} alt="Selected ad image" className="h-48 w-full rounded-xl" />
+                      <LocalImagePreview file={imageFile} alt="Selected ad image" fit="contain" className="h-auto max-h-[65vh] w-auto max-w-full rounded-xl" />
                     ) : getCreativeMedia(ad.content, "image") ? (
-                      <AdImagePreview media={getCreativeMedia(ad.content, "image")} alt="Current ad" className="w-full h-48 object-cover rounded-xl" />
+                      <AdImagePreview media={getCreativeMedia(ad.content, "image")} alt="Current ad" fit="contain" adaptive className="w-full max-h-[65vh] rounded-xl bg-gray-900" />
                     ) : (
                       <div className="flex items-center justify-center h-48 bg-gray-200 w-full rounded-xl"><ImageIcon size={40} className="text-gray-400" /></div>
                     )}
@@ -361,7 +361,7 @@ const AdDetails = ({ ad, onBack }) => {
                 <textarea name="bodyText" value={adForm.bodyText} onChange={handleChange} onBlur={handleBlur} className="w-full p-2.5 rounded-xl text-sm h-20" placeholder="Ad description text..." />
               </FormField>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid min-w-0 grid-cols-1 sm:grid-cols-2 gap-4">
                 <FormField label="CTA Text" optional>
                   <input name="ctaText" value={adForm.ctaText} onChange={handleChange} className="w-full p-2.5 rounded-xl text-sm" placeholder="e.g. Learn More" />
                 </FormField>
@@ -371,7 +371,7 @@ const AdDetails = ({ ad, onBack }) => {
                 </FormField>
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid min-w-0 grid-cols-1 sm:grid-cols-2 gap-4">
                 <FormField label="Start Date" required error={fieldErrors.startDate?.error} touched={touched.startDate} valid={touched.startDate && !fieldErrors.startDate}>
                   <input type="date" name="startDate" value={adForm.startDate} onChange={handleChange} onBlur={handleBlur} className="w-full p-2.5 rounded-xl text-sm font-bold" />
                 </FormField>
@@ -381,7 +381,7 @@ const AdDetails = ({ ad, onBack }) => {
                 </FormField>
               </div>
 
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+              <div className="grid min-w-0 grid-cols-1 sm:grid-cols-2 gap-4">
                 <FormField label="Priority" optional error={fieldErrors.priority?.error} touched={touched.priority}>
                   <input type="number" name="priority" value={adForm.priority} onChange={handleChange} onBlur={handleBlur} className="w-full p-2.5 rounded-xl text-sm" min="1" />
                 </FormField>

@@ -1,23 +1,29 @@
-import React, { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { MessageSquare, Plus, X, Trash2, Star, User, UploadCloud, Heart, Loader2 } from "lucide-react";
+import React, { useEffect, useState } from "react";
+import { MessageSquare, Plus, X, Trash2, Star, User, UploadCloud, Heart, Loader2, Search } from "lucide-react";
 import { useCreateTestimonialMutation, useDeleteTestimonialMutation } from "../mutations/testimonialMutation.js";
-import axiosClient from "../api/axiosClient.js";
+import { useTestimonialsQuery } from "../queries/testimonialQueries.js";
 import toast from "react-hot-toast";
 import { validateMediaType } from "../utils/validators.js";
 import UploadProgressBar from "../components/UploadProgressBar.jsx";
 import { uploadMultipleFilesDirectToR2 } from "../utils/r2DirectUpload.js";
+import PaginationControls from "../components/layout/PaginationControls.jsx";
 
 const Testimonials = () => {
   const [showModal, setShowModal] = useState(false);
-
-  const { data, isLoading } = useQuery({
-    queryKey: ["testimonials"],
-    queryFn: async () => {
-      const res = await axiosClient.get("/testimonials/getTestimonials");
-      return res.data;
-    },
+  const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(12);
+  const { data, isLoading, isFetching } = useTestimonialsQuery({
+    page,
+    limit: pageSize,
+    ...(debouncedSearch ? { search: debouncedSearch } : {}),
   });
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedSearch(search.trim()), 250);
+    return () => window.clearTimeout(timer);
+  }, [search]);
 
   const [content, setContent] = useState("");
   const [photos, setPhotos] = useState([]);
@@ -64,6 +70,12 @@ const Testimonials = () => {
   };
 
   const testimonials = data?.testimonials || data?.data || [];
+  const total = data?.total ?? testimonials.length;
+  const totalPages = Math.max(1, data?.pages ?? Math.ceil(total / pageSize));
+
+  useEffect(() => {
+    if (!isFetching && page > totalPages) setPage(totalPages);
+  }, [isFetching, page, totalPages]);
 
   if (isLoading) return <div className="p-8 font-bold text-center text-gray-500">Loading Testimonials...</div>;
 
@@ -78,6 +90,24 @@ const Testimonials = () => {
           <button onClick={() => setShowModal(true)} className="bg-blue-600 text-white px-5 py-2.5 rounded-xl font-bold text-xs flex items-center gap-2 hover:bg-blue-700 shadow-md">
             <Plus size={16} /> Add Testimonial
           </button>
+        </div>
+
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
+          <label className="relative block w-full sm:max-w-md">
+            <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+            <input
+              value={search}
+              onChange={(event) => {
+                setSearch(event.target.value);
+                setPage(1);
+              }}
+              placeholder="Search testimonial text, user name, or email..."
+              className="w-full rounded-xl border border-gray-200 bg-gray-50 py-2.5 pl-9 pr-3 text-sm outline-none transition focus:border-blue-400 focus:bg-white"
+            />
+          </label>
+          <span className="text-xs font-semibold text-gray-500">
+            {isFetching ? "Updating results…" : `${total.toLocaleString()} testimonials`}
+          </span>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
@@ -122,6 +152,24 @@ const Testimonials = () => {
             </div>
           ))}
         </div>
+        {!isLoading && testimonials.length === 0 && (
+          <div className="rounded-2xl border border-dashed border-gray-300 bg-white px-6 py-12 text-center text-sm text-gray-500">
+            {debouncedSearch ? "No testimonials match this search." : "No testimonials have been added yet."}
+          </div>
+        )}
+        {!isLoading && total > 0 && (
+          <PaginationControls
+            page={page}
+            pageSize={pageSize}
+            total={total}
+            isFetching={isFetching}
+            onPageChange={setPage}
+            onPageSizeChange={(size) => {
+              setPage(1);
+              setPageSize(size);
+            }}
+          />
+        )}
       </div>
 
       {showModal && (
