@@ -12,10 +12,11 @@ const CATEGORIES = [
 ];
 
 const ReelsFeed = () => {
-  const [selectedCategory, setSelectedCategory] = useState(CATEGORIES[0]);
-  
-  // Use category filter hooked directly to the dedicated reels endpoint
-  const { data, isLoading, isError } = useReelsFeedQuery(selectedCategory, 1, 10, 4);
+  const [selectedCategory, setSelectedCategory] = useState("");
+  const [lastId, setLastId] = useState(null);
+
+  // Start with the complete feed and advance by the backend cursor.
+  const { data, isLoading, isError } = useReelsFeedQuery(selectedCategory, 1, 10, 4, lastId);
 
   const finalItems = Array.isArray(data) ? data : (data?.data || data?.places || []);
 
@@ -28,7 +29,7 @@ const ReelsFeed = () => {
               <Film className="text-indigo-600" /> Reels Feed Preview
             </h1>
             <p className="text-xs text-gray-500 mt-1">
-              Visualize how Reels and Ads are interleaved natively on the client device
+              Review the live reel sequence and its interleaved sponsored placements.
             </p>
           </div>
           
@@ -36,7 +37,7 @@ const ReelsFeed = () => {
             <Tag size={16} className="text-gray-500 ml-2 flex-shrink-0" />
             <select
               value={selectedCategory}
-              onChange={(e) => setSelectedCategory(e.target.value)}
+              onChange={(e) => { setSelectedCategory(e.target.value); setLastId(null); }}
               className="bg-transparent border-none font-bold text-sm text-gray-800 outline-none cursor-pointer pr-4 flex-1 sm:flex-none"
             >
               <option value="">All Categories</option>
@@ -157,6 +158,18 @@ const ReelsFeed = () => {
                 })}
               </div>
             )}
+          </div>
+        )}
+
+        {!isLoading && !isError && finalItems.length > 0 && (
+          <div className="flex items-center justify-between rounded-2xl border bg-white p-4 shadow-sm">
+            <span className="text-xs font-medium text-gray-500">
+              {data?.wrapped ? "Feed wrapped to the beginning without repeating a reel in this batch." : "Showing the current feed batch."}
+            </span>
+            <div className="flex gap-2">
+              <button type="button" onClick={() => setLastId(null)} disabled={!lastId} className="rounded-xl border px-4 py-2 text-sm font-bold text-gray-700 disabled:opacity-40">Restart feed</button>
+              <button type="button" onClick={() => setLastId(data?.lastId || null)} disabled={!data?.lastId} className="rounded-xl bg-indigo-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-40">Next 10</button>
+            </div>
           </div>
         )}
       </div>

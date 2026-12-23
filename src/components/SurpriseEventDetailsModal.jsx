@@ -36,6 +36,8 @@ import { uploadMultipleFilesDirectToR2 } from "../utils/r2DirectUpload.js";
 import { useNotificationDraft } from "../utils/useNotificationDraft.js";
 import { AdVideoPreview } from "./AdMediaPreview.jsx";
 
+const getMediaIdentity = (media) => media?.public_id || media?.key || media?.url || null;
+
 const SurpriseEventDetailsModal = ({
   event,
   isOpen,
@@ -263,10 +265,10 @@ const SurpriseEventDetailsModal = ({
     setUploadProgress({ phase: "preparing", percent: 0, message: "Preparing event update…" });
     try {
       const keptPhotos = (event.photos || []).filter(
-        (p) => !removedPhotoIds.includes(p.public_id || p.key || p.url)
+        (p) => !removedPhotoIds.includes(getMediaIdentity(p))
       );
       const keptVideos = (event.videos || []).filter(
-        (v) => !removedVideoIds.includes(v.public_id || v.key || v.url)
+        (v) => !removedVideoIds.includes(getMediaIdentity(v))
       );
 
       let uploadedNewPhotos = [];
@@ -316,7 +318,7 @@ const SurpriseEventDetailsModal = ({
       await updateSurpriseEvent(event._id, payload);
       toast.success("Surprise event details updated successfully!");
       setMode("view");
-      onUpdated();
+      await onUpdated();
     } catch (err) {
       setUploadProgress({ phase: "error", message: err?.response?.data?.message || err.message || "The event could not be updated." });
       toast.error(err?.response?.data?.message || "Failed to update event");
@@ -328,10 +330,10 @@ const SurpriseEventDetailsModal = ({
   if (!isOpen || !event) return null;
 
   const activePhotos = (event.photos || []).filter(
-    (p) => !removedPhotoIds.includes(p.public_id)
+    (p) => !removedPhotoIds.includes(getMediaIdentity(p))
   );
   const activeVideos = (event.videos || []).filter(
-    (v) => !removedVideoIds.includes(v.public_id)
+    (v) => !removedVideoIds.includes(getMediaIdentity(v))
   );
 
   return (
@@ -993,7 +995,7 @@ const SurpriseEventDetailsModal = ({
                         <button
                           type="button"
                           onClick={() =>
-                            setRemovedPhotoIds([...removedPhotoIds, photo.public_id])
+                            setRemovedPhotoIds((current) => [...current, getMediaIdentity(photo)].filter(Boolean))
                           }
                           className="absolute top-1 right-1 p-1 bg-red-600/90 text-white rounded-lg opacity-80 hover:opacity-100 transition"
                           title="Remove Photo"
@@ -1044,7 +1046,7 @@ const SurpriseEventDetailsModal = ({
                           <button
                             type="button"
                             onClick={() =>
-                              setRemovedVideoIds([...removedVideoIds, video.public_id])
+                              setRemovedVideoIds((current) => [...current, getMediaIdentity(video)].filter(Boolean))
                             }
                             className="p-1 bg-red-600/90 text-white rounded-lg hover:bg-red-700 transition"
                             title="Remove Video"

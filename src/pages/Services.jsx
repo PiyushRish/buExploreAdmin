@@ -871,7 +871,7 @@ const ServicesPage = () => {
   const handleSaveObject = async (e) => {
     e.preventDefault();
     if (!objectForm.title.trim()) {
-      toast.error("Object / Business title is required");
+      toast.error("A service listing name is required");
       return;
     }
 
@@ -920,19 +920,19 @@ const ServicesPage = () => {
 
       if (editingObject?._id) {
         await updateCustomServiceMut.mutateAsync({ id: editingObject._id, data: payload });
-        toast.success(`Object "${objectForm.title}" updated successfully!`);
+        toast.success(`Service listing "${objectForm.title}" updated successfully!`);
         if (selectedObjectForDetails?._id === editingObject._id) {
           setSelectedObjectForDetails((prev) => ({ ...prev, ...payload }));
         }
       } else {
         await createCustomServiceMut.mutateAsync(payload);
-        toast.success(`New ${activeModalSubservice?.name || effectiveSlug} object created!`);
+        toast.success(`New ${activeModalSubservice?.name || effectiveSlug} listing created!`);
       }
 
       setShowObjectModal(false);
       refetchCustomServices();
     } catch (err) {
-      toast.error(err?.response?.data?.message || "Failed to save object");
+      toast.error(err?.response?.data?.message || "Failed to save service listing");
     } finally {
       setIsSubmittingObject(false);
     }
@@ -945,11 +945,11 @@ const ServicesPage = () => {
         id: obj._id,
         data: { status: "archived" },
       });
-      toast.success(`Moved "${obj.title}" to Trash (soft-deleted).`);
+      toast.success(`Moved "${obj.title}" to Archive.`);
       setSelectedObjectForDetails(null);
       refetchCustomServices();
     } catch (err) {
-      toast.error("Failed to soft-delete object");
+      toast.error("Failed to archive service listing");
     }
   };
 
@@ -959,11 +959,11 @@ const ServicesPage = () => {
         id: obj._id,
         data: { status: "published" },
       });
-      toast.success(`Restored "${obj.title}" to Live!`);
+      toast.success(`Restored "${obj.title}" to Published.`);
       setSelectedObjectForDetails(null);
       refetchCustomServices();
     } catch (err) {
-      toast.error("Failed to restore object");
+      toast.error("Failed to restore service listing");
     }
   };
 
@@ -979,7 +979,7 @@ const ServicesPage = () => {
       setSelectedObjectForDetails(null);
       refetchCustomServices();
     } catch (err) {
-      toast.error("Failed to delete object");
+      toast.error("Failed to delete service listing");
     }
   };
 
@@ -1043,7 +1043,7 @@ const ServicesPage = () => {
 
           <div className="bg-emerald-50/60 border border-emerald-100 rounded-2xl p-3.5">
             <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-600 block mb-0.5">
-              Live Business Objects
+              Published Service Listings
             </span>
             <span className="text-2xl font-black text-emerald-950">{catalogStats.publishedObjects}</span>
           </div>
@@ -1156,7 +1156,7 @@ const ServicesPage = () => {
                     </div>
 
                     <div className="flex items-center justify-between text-xs font-bold pt-1">
-                      <span className="text-slate-600 font-extrabold">{stats.objectsCount} Live Object{stats.objectsCount !== 1 ? "s" : ""}</span>
+                      <span className="text-slate-600 font-extrabold">{stats.objectsCount} Live Listing{stats.objectsCount !== 1 ? "s" : ""}</span>
                       <div className="flex items-center gap-1 text-indigo-600 group-hover:translate-x-1 transition">
                         <span>Open Folder</span>
                         <ChevronRight size={14} />
@@ -1223,7 +1223,7 @@ const ServicesPage = () => {
                       : "text-emerald-700 hover:bg-emerald-100/60"
                   }`}
                 >
-                  <span>🟢 Live Objects ({categoryLiveObjects.length})</span>
+                  <span>🟢 Published Listings ({categoryLiveObjects.length})</span>
                 </button>
 
                 {/* Subservice Class Sections */}
@@ -1282,7 +1282,7 @@ const ServicesPage = () => {
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder={
                     level2Tab === "live_objects"
-                      ? `Search ${selectedCategory.name} live objects...`
+                      ? `Search ${selectedCategory.name} published listings...`
                       : "Search subservices..."
                   }
                   className="w-full pl-9 pr-3.5 py-1.5 text-xs font-semibold rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-indigo-500 outline-hidden transition"
@@ -1303,12 +1303,12 @@ const ServicesPage = () => {
                 </div>
                 <div className="space-y-1">
                   <h4 className="text-base font-black text-slate-800">
-                    No Live Objects Found in {selectedCategory.name}
+                    No Published Listings Found in {selectedCategory.name}
                   </h4>
                   <p className="text-xs text-slate-400 max-w-md mx-auto">
                     {searchQuery
                       ? `No live listings matching "${searchQuery}". Try clearing search.`
-                      : `There are currently no live/published listings under ${selectedCategory.name}. Open any subservice below to create an object and publish it live.`}
+                      : `There are currently no live/published listings under ${selectedCategory.name}. Open a service type below to create a listing and publish it.`}
                   </p>
                 </div>
 
@@ -1611,7 +1611,7 @@ const ServicesPage = () => {
 
                       <div className="pt-3 border-t border-slate-100 flex items-center justify-between">
                         <span className="text-xs font-bold text-slate-500">
-                          {objectsCount} Listing Object{objectsCount !== 1 ? "s" : ""}
+                          {objectsCount} Service Listing{objectsCount !== 1 ? "s" : ""}
                         </span>
 
                         <div className="flex items-center gap-2">
@@ -1727,7 +1727,7 @@ const ServicesPage = () => {
                 className="flex items-center gap-2 px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 active:scale-98 text-white rounded-xl text-xs font-bold shadow-md shadow-indigo-500/20 transition cursor-pointer self-start sm:self-auto"
               >
                 <Plus size={16} />
-                <span>Create {currentSubservice?.name} Object</span>
+                <span>Create {currentSubservice?.name} Listing</span>
               </button>
             </div>
 
@@ -1782,7 +1782,7 @@ const ServicesPage = () => {
                     objectStatusFilter === "all" ? "bg-white text-slate-900 shadow-xs" : "text-slate-600 hover:text-slate-900"
                   }`}
                 >
-                  All Objects ({currentSubserviceObjects.length})
+                  All Listings ({currentSubserviceObjects.length})
                 </button>
                 <button
                   onClick={() => setObjectStatusFilter("published")}
@@ -1829,9 +1829,9 @@ const ServicesPage = () => {
               <div className="w-12 h-12 rounded-2xl bg-indigo-50 text-indigo-500 flex items-center justify-center mx-auto">
                 <FileText size={22} />
               </div>
-              <h4 className="text-sm font-bold text-slate-700">No objects found</h4>
+              <h4 className="text-sm font-bold text-slate-700">No listings found</h4>
               <p className="text-xs text-slate-400 max-w-sm mx-auto">
-                Click "Create {currentSubservice?.name} Object" to instantiate a new listing using this subservice's template blueprint.
+                Click "Create {currentSubservice?.name} Listing" to instantiate a new listing using this subservice's template blueprint.
               </p>
             </div>
           ) : (
@@ -1881,7 +1881,7 @@ const ServicesPage = () => {
                             handleOpenEditObject(obj);
                           }}
                           className="p-1.5 bg-white/90 hover:bg-white text-slate-700 rounded-xl shadow-xs transition backdrop-blur-xs cursor-pointer"
-                          title="Edit Object"
+                          title="Edit Service Listing"
                         >
                           <Edit size={13} />
                         </button>
@@ -2319,10 +2319,10 @@ const ServicesPage = () => {
             <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-white shrink-0">
               <div>
                 <h3 className="text-base sm:text-lg font-black text-slate-900">
-                  {editingObject ? `Edit ${editingObject.title}` : `Create New ${activeModalSubservice.name} Object`}
+                  {editingObject ? `Edit ${editingObject.title}` : `Create ${activeModalSubservice.name} Listing`}
                 </h3>
                 <p className="text-xs text-slate-500 font-medium">
-                  Instantiating an object under <strong>{activeModalSubservice.name}</strong> ({activeModalSubservice.slug})
+                  Creating a service listing under <strong>{activeModalSubservice.name}</strong> ({activeModalSubservice.slug})
                 </p>
               </div>
               <button
@@ -2339,12 +2339,12 @@ const ServicesPage = () => {
               {/* 1. Basic Info */}
               <div className="bg-slate-50/70 border border-slate-200 rounded-2xl p-4 space-y-4">
                 <h4 className="text-xs font-black uppercase tracking-wider text-slate-600">
-                  1. Business / Listing Identity
+                  1. Listing Information
                 </h4>
 
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Business Name <span className="text-red-500">*</span>
+                    Listing Name <span className="text-red-500">*</span>
                   </label>
                   <input
                     type="text"
@@ -2433,7 +2433,7 @@ const ServicesPage = () => {
                     rows={2}
                     value={objectForm.description}
                     onChange={(e) => setObjectForm({ ...objectForm, description: e.target.value })}
-                    placeholder="Full description of this business listing..."
+                    placeholder="Describe the service, its key features, and what customers can expect."
                     className="w-full px-3.5 py-2 rounded-xl text-xs border border-slate-200 bg-white focus:border-indigo-500 outline-hidden resize-none"
                   />
                 </div>
@@ -2533,7 +2533,7 @@ const ServicesPage = () => {
               <div className="bg-purple-50/60 border border-purple-100 rounded-2xl p-4 space-y-3">
                 <div className="flex items-center justify-between gap-3">
                   <h4 className="text-xs font-black uppercase tracking-wider text-purple-700">
-                    3. Custom details
+                    3. Service Attributes
                   </h4>
                   <button
                     type="button"
@@ -2789,7 +2789,7 @@ const ServicesPage = () => {
                   ) : (
                     <Check size={14} />
                   )}
-                  <span>Save Object Listing</span>
+                  <span>Save Service Listing</span>
                 </button>
               </div>
             </form>
@@ -3001,7 +3001,7 @@ const ServicesPage = () => {
                   className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer shadow-xs"
                 >
                   <Edit size={14} />
-                  <span>Edit Object</span>
+                  <span>Edit Service Listing</span>
                 </button>
 
                 {/* 🔒 Take Offline (Set to Private) <-> 🟢 Publish Live Toggle */}
