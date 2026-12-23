@@ -58,6 +58,9 @@ const AdDetails = ({ ad, onBack }) => {
     pricePaid: ad.pricePaid?.toString() || "",
     maxImpressions: ad.maxImpressions?.toString() || "",
     frequencyCap: ad.frequencyCap?.toString() || "",
+    dailyClickCap: ad.dailyClickCap?.toString() || "",
+    repeatCooldownMinutes: ad.repeatCooldownMinutes?.toString() || "30",
+    minReelGap: ad.minReelGap?.toString() || "20",
     startDate: ad.startDate ? new Date(ad.startDate).toISOString().split("T")[0] : "",
     endDate: ad.endDate ? new Date(ad.endDate).toISOString().split("T")[0] : "",
   });
@@ -74,6 +77,9 @@ const AdDetails = ({ ad, onBack }) => {
     pricePaid: [validators.number({ min: 0 })],
     maxImpressions: [validators.positiveInt],
     frequencyCap: [validators.positiveInt],
+    dailyClickCap: [validators.positiveInt],
+    repeatCooldownMinutes: [validators.positiveInt],
+    minReelGap: [validators.positiveInt],
     priority: [validators.number({ min: 1 })],
     startDate: [validators.required, validators.date],
     endDate: [validators.endAfterStart(adForm.startDate)],
@@ -101,7 +107,7 @@ const AdDetails = ({ ad, onBack }) => {
 
   const handleSave = async () => {
     const requiredFields = ["headline", "startDate"];
-    const optionalFields = ["linkUrl", "pricePaid", "maxImpressions", "frequencyCap", "priority", "endDate"];
+    const optionalFields = ["linkUrl", "pricePaid", "maxImpressions", "frequencyCap", "dailyClickCap", "repeatCooldownMinutes", "minReelGap", "priority", "endDate"];
     const allFields = [...requiredFields, ...optionalFields];
 
     let hasError = false;
@@ -150,6 +156,11 @@ const AdDetails = ({ ad, onBack }) => {
         ...(adForm.pricePaid && { pricePaid: Number(adForm.pricePaid) }),
         ...(adForm.maxImpressions && { maxImpressions: Number(adForm.maxImpressions) }),
         ...(adForm.frequencyCap && { frequencyCap: Number(adForm.frequencyCap) }),
+        dailyClickCap: adForm.dailyClickCap ? Number(adForm.dailyClickCap) : null,
+        ...(ad.placement === "reel_native" && {
+          repeatCooldownMinutes: Number(adForm.repeatCooldownMinutes) || 30,
+          minReelGap: Number(adForm.minReelGap) || 20,
+        }),
         content: {
           ...ad.content,
           headline: adForm.headline,
@@ -383,9 +394,26 @@ const AdDetails = ({ ad, onBack }) => {
                   <input type="number" name="maxImpressions" value={adForm.maxImpressions} onChange={handleChange} onBlur={handleBlur} className="w-full p-2.5 rounded-xl text-sm" />
                 </FormField>
 
-                <FormField label="Freq Cap / User" optional error={fieldErrors.frequencyCap?.error} touched={touched.frequencyCap}>
-                  <input type="number" name="frequencyCap" value={adForm.frequencyCap} onChange={handleChange} onBlur={handleBlur} className="w-full p-2.5 rounded-xl text-sm" />
+                <FormField label="Daily Viewer Cap" optional error={fieldErrors.frequencyCap?.error} hint="Maximum 3 impressions per viewer per day"
+                  touched={touched.frequencyCap} valid={touched.frequencyCap && !fieldErrors.frequencyCap}>
+                  <input type="number" name="frequencyCap" min="1" max="3" value={adForm.frequencyCap}
+                    onChange={handleChange} onBlur={handleBlur} className="w-full p-2.5 rounded-xl text-sm" />
                 </FormField>
+                <FormField label="Daily Click Cap" optional error={fieldErrors.dailyClickCap?.error} hint="Optional; suppresses this ad after this many viewer clicks today"
+                  touched={touched.dailyClickCap} valid={touched.dailyClickCap && !fieldErrors.dailyClickCap}>
+                  <input type="number" name="dailyClickCap" min="1" value={adForm.dailyClickCap}
+                    onChange={handleChange} onBlur={handleBlur} className="w-full p-2.5 rounded-xl text-sm" />
+                </FormField>
+                {ad.placement === "reel_native" && (
+                  <>
+                    <FormField label="Same-Ad Cooldown (minutes)" optional error={fieldErrors.repeatCooldownMinutes?.error} touched={touched.repeatCooldownMinutes}>
+                      <input type="number" name="repeatCooldownMinutes" min="1" value={adForm.repeatCooldownMinutes} onChange={handleChange} onBlur={handleBlur} className="w-full p-2.5 rounded-xl text-sm" />
+                    </FormField>
+                    <FormField label="Minimum Reel Gap" optional error={fieldErrors.minReelGap?.error} touched={touched.minReelGap}>
+                      <input type="number" name="minReelGap" min="1" value={adForm.minReelGap} onChange={handleChange} onBlur={handleBlur} className="w-full p-2.5 rounded-xl text-sm" />
+                    </FormField>
+                  </>
+                )}
               </div>
             </div>
           </div>

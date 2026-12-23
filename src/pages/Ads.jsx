@@ -35,6 +35,9 @@ const CREATE_AD_DEFAULTS = {
   pricePaid: "",
   maxImpressions: "",
   frequencyCap: "",
+  dailyClickCap: "",
+  repeatCooldownMinutes: "30",
+  minReelGap: "20",
   startDate: "",
   endDate: "",
 };
@@ -153,6 +156,10 @@ const Ads = () => {
     linkUrl:        [validators.httpUrl],
     pricePaid:      [validators.number({ min: 0 })],
     maxImpressions: [validators.positiveInt],
+    frequencyCap: [validators.positiveInt],
+    dailyClickCap: [validators.positiveInt],
+    repeatCooldownMinutes: [validators.positiveInt],
+    minReelGap: [validators.positiveInt],
     priority:       [validators.number({ min: 1 })],
     startDate:      [validators.date],
     endDate:        [validators.endAfterStart(adForm.startDate)],
@@ -311,6 +318,12 @@ const Ads = () => {
         ...(adForm.priority && { priority: Number(adForm.priority) }),
         ...(adForm.pricePaid && { pricePaid: Number(adForm.pricePaid) }),
         ...(adForm.maxImpressions && { maxImpressions: Number(adForm.maxImpressions) }),
+        ...(adForm.frequencyCap && { frequencyCap: Number(adForm.frequencyCap) }),
+        ...(adForm.dailyClickCap && { dailyClickCap: Number(adForm.dailyClickCap) }),
+        ...(adForm.placement === "reel_native" && {
+          repeatCooldownMinutes: Number(adForm.repeatCooldownMinutes) || 30,
+          minReelGap: Number(adForm.minReelGap) || 20,
+        }),
         content: {
           creativeFormat: adForm.creativeFormat,
           headline: adForm.headline,
@@ -638,6 +651,34 @@ const Ads = () => {
                   onChange={handleAdChange} onBlur={handleAdBlur}
                   className="w-full p-2.5 rounded-xl text-sm font-mono" />
               </FormField>
+              <FormField label="Daily Viewer Cap" optional error={adFieldErrors.frequencyCap?.error} hint="Maximum impressions per viewer per day; backend default is 3"
+                touched={adTouched.frequencyCap} valid={adTouched.frequencyCap && !adFieldErrors.frequencyCap}>
+                <input type="number" name="frequencyCap" min="1" max="3" value={adForm.frequencyCap}
+                  onChange={handleAdChange} onBlur={handleAdBlur}
+                  className="w-full p-2.5 rounded-xl text-sm font-mono" />
+              </FormField>
+              <FormField label="Daily Click Cap" optional error={adFieldErrors.dailyClickCap?.error} hint="Optional; suppresses this ad after this many viewer clicks today"
+                touched={adTouched.dailyClickCap} valid={adTouched.dailyClickCap && !adFieldErrors.dailyClickCap}>
+                <input type="number" name="dailyClickCap" min="1" value={adForm.dailyClickCap}
+                  onChange={handleAdChange} onBlur={handleAdBlur}
+                  className="w-full p-2.5 rounded-xl text-sm font-mono" />
+              </FormField>
+              {adForm.placement === "reel_native" && (
+                <>
+                  <FormField label="Same-Ad Cooldown (minutes)" optional error={adFieldErrors.repeatCooldownMinutes?.error} hint="Default: 30 minutes per viewer"
+                    touched={adTouched.repeatCooldownMinutes} valid={adTouched.repeatCooldownMinutes && !adFieldErrors.repeatCooldownMinutes}>
+                    <input type="number" name="repeatCooldownMinutes" min="1" value={adForm.repeatCooldownMinutes}
+                      onChange={handleAdChange} onBlur={handleAdBlur}
+                      className="w-full p-2.5 rounded-xl text-sm font-mono" />
+                  </FormField>
+                  <FormField label="Minimum Reel Gap" optional error={adFieldErrors.minReelGap?.error} hint="Default: 20 organic reels returned between impressions"
+                    touched={adTouched.minReelGap} valid={adTouched.minReelGap && !adFieldErrors.minReelGap}>
+                    <input type="number" name="minReelGap" min="1" value={adForm.minReelGap}
+                      onChange={handleAdChange} onBlur={handleAdBlur}
+                      className="w-full p-2.5 rounded-xl text-sm font-mono" />
+                  </FormField>
+                </>
+              )}
             </div>
 
             {["image_single", "image_carousel"].includes(adForm.creativeFormat) && (
