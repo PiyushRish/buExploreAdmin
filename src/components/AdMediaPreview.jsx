@@ -48,7 +48,7 @@ const getR2KeyUrl = (media, depth = 0) => {
     return null;
   }
 
-  const mediaKey = media.key || (
+  const mediaKey = media.key || media.storageKey || media.objectKey || media.r2Key || (
     media.storageProvider === "r2" ? media.public_id || media.publicId : null
   );
   if (
@@ -187,6 +187,56 @@ export const getMediaUrl = (media, type = "image", depth = 0) => {
   return null;
 };
 
+const getMediaUrlCandidates = (media, type = "image", depth = 0, candidates = []) => {
+  if (depth > 4 || media == null) return candidates;
+  const add = (url) => {
+    const resolved = typeof url === "string" ? resolveMediaUrl(url) : null;
+    if (resolved && !candidates.includes(resolved)) candidates.push(resolved);
+  };
+
+  if (typeof media === "string") {
+    const value = media.trim();
+    if ((value.startsWith("{") && value.endsWith("}")) || (value.startsWith("[") && value.endsWith("]"))) {
+      try {
+        return getMediaUrlCandidates(JSON.parse(value), type, depth + 1, candidates);
+      } catch {
+        // Keep malformed JSON-looking values as a final URL candidate.
+      }
+    }
+    if (/^(?:media|incoming)\//.test(value)) {
+      add(`${R2_PUBLIC_BASE}/${value.split("/").map(encodeURIComponent).join("/")}`);
+    } else {
+      add(value);
+    }
+    return candidates;
+  }
+  if (Array.isArray(media)) {
+    media.forEach((item) => getMediaUrlCandidates(item, type, depth + 1, candidates));
+    return candidates;
+  }
+  if (typeof media !== "object") return candidates;
+
+  // Prefer the configured public R2 URL for R2 records. Some older records
+  // contain an API or presigned URL that has expired while their stable key remains valid.
+  const r2KeyUrl = getR2KeyUrl(media, depth + 1);
+  if (r2KeyUrl) add(r2KeyUrl);
+
+  const keys = type === "video"
+    ? ["mp4_url", "mp4Url", "preroll_url", "prerollUrl", "url", "hls_url", "hlsUrl", "secure_url", "secureUrl", "video_url", "videoUrl", "src", "playbackUrl", "playback_url"]
+    : ["url", "secure_url", "secureUrl", "src", "imageUrl", "image_url", "asset_url", "assetUrl", "photoUrl", "thumbnail", "path"];
+  for (const key of keys) add(media[key]);
+
+  if (Array.isArray(media.qualities || media.variants)) {
+    const variants = [...(media.qualities || media.variants)];
+    if (type === "video") variants.sort((a, b) => Number(b.height) - Number(a.height));
+    variants.forEach((variant) => getMediaUrlCandidates(variant, type, depth + 1, candidates));
+  }
+  for (const key of ["asset", "media", "file", "data", "image", "images", "photo", "video", "source", "original", "legacyCloudinary"]) {
+    getMediaUrlCandidates(media[key], type, depth + 1, candidates);
+  }
+  return candidates;
+};
+
 export const LocalImagePreview = ({ file, alt = "Selected ad image", className = "" }) => {
   const [src, setSrc] = useState("");
   useEffect(() => {
@@ -204,19 +254,17 @@ export const LocalImagePreview = ({ file, alt = "Selected ad image", className =
 };
 
 export const AdImagePreview = ({ media, alt = "Ad creative", className = "" }) => {
-  const [failed, setFailed] = useState(false);
+  const [candidateIndex, setCandidateIndex] = useState(0);
   const [loaded, setLoaded] = useState(false);
-  const [useR2Fallback, setUseR2Fallback] = useState(false);
-  const primarySrc = getMediaUrl(media, "image");
-  const r2FallbackSrc = getR2KeyUrl(media);
-  const src = useR2Fallback ? resolveMediaUrl(r2FallbackSrc || "") : primarySrc;
+  const candidates = getMediaUrlCandidates(media, "image");
+  const candidateSignature = candidates.join("|");
+  const src = candidates[candidateIndex];
   useEffect(() => {
-    setFailed(false);
+    setCandidateIndex(0);
     setLoaded(false);
-    setUseR2Fallback(false);
-  }, [primarySrc, r2FallbackSrc]);
+  }, [candidateSignature]);
 
-  if (!src || failed) {
+  if (!src) {
     return (
       <div className={`flex items-center justify-center bg-gray-800 text-xs font-semibold text-gray-300 ${className}`}>
         Image preview unavailable
@@ -231,11 +279,8 @@ export const AdImagePreview = ({ media, alt = "Ad creative", className = "" }) =
         alt={alt}
         onLoad={() => setLoaded(true)}
         onError={() => {
-          if (!useR2Fallback && r2FallbackSrc && r2FallbackSrc !== primarySrc) {
-            setUseR2Fallback(true);
-          } else {
-            setFailed(true);
-          }
+          setLoaded(false);
+          setCandidateIndex((index) => index + 1);
         }}
         className={`absolute inset-0 h-full w-full object-cover ${loaded ? "opacity-100" : "opacity-0"} transition-opacity duration-200`}
         loading="lazy"

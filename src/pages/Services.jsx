@@ -15,8 +15,6 @@ import {
 import {
   useCreateServiceTemplateMutation,
   useUpdateServiceTemplateMutation,
-  useDeleteServiceTemplateMutation,
-  useSeedDefaultTemplatesMutation,
   useCreateCustomServiceMutation,
   useUpdateCustomServiceMutation,
   useDeleteCustomServiceMutation,
@@ -242,7 +240,9 @@ const prepareTemplateFields = (fields = []) => {
     let suffix = 2;
     while (usedKeys.has(uniqueKey)) uniqueKey = `${fieldKey}_${suffix++}`;
     usedKeys.add(uniqueKey);
-    const { autoKey, isCustom, ...savedField } = field;
+    const savedField = { ...field };
+    delete savedField.autoKey;
+    delete savedField.isCustom;
     return {
       ...savedField,
       label,
@@ -329,9 +329,6 @@ const ServicesPage = () => {
 
   const createTemplateMut = useCreateServiceTemplateMutation();
   const updateTemplateMut = useUpdateServiceTemplateMutation();
-  const deleteTemplateMut = useDeleteServiceTemplateMutation();
-  const seedTemplatesMut = useSeedDefaultTemplatesMutation();
-
   const createCustomServiceMut = useCreateCustomServiceMutation();
   const updateCustomServiceMut = useUpdateCustomServiceMutation();
   const deleteCustomServiceMut = useDeleteCustomServiceMutation();
@@ -663,7 +660,7 @@ const ServicesPage = () => {
       toast.success(`Subservice "${subservice.name}" is now ${statusText}!`);
       refetchTemplates();
     } catch (err) {
-      toast.error("Failed to update subservice status");
+      toast.error(err?.response?.data?.message || err?.message || "Failed to update subservice status");
     }
   };
 
@@ -743,7 +740,7 @@ const ServicesPage = () => {
       toast.success(`Seeded blueprint template for "${currentSubservice.name}"!`);
       refetchTemplates();
     } catch (err) {
-      toast.error("Template already exists or failed to seed");
+      toast.error(err?.response?.data?.message || err?.message || "Template already exists or failed to seed");
     }
   };
 
@@ -864,7 +861,7 @@ const ServicesPage = () => {
       }
       refetchCustomServices();
     } catch (err) {
-      toast.error("Failed to update status");
+      toast.error(err?.response?.data?.message || err?.message || "Failed to update status");
     }
   };
 
@@ -904,7 +901,11 @@ const ServicesPage = () => {
         category: selectedCategoryKey,
         subService: effectiveSlug,
         templateId: effectiveTemplate?._id || undefined,
-        fieldDefinitions: (objectForm.fieldDefinitions || []).map(({ isCustom, ...field }) => field),
+        fieldDefinitions: (objectForm.fieldDefinitions || []).map((field) => {
+          const savedField = { ...field };
+          delete savedField.isCustom;
+          return savedField;
+        }),
         description: objectForm.description,
         contact: objectForm.contact,
         location: objectForm.location,
@@ -949,7 +950,7 @@ const ServicesPage = () => {
       setSelectedObjectForDetails(null);
       refetchCustomServices();
     } catch (err) {
-      toast.error("Failed to archive service listing");
+      toast.error(err?.response?.data?.message || err?.message || "Failed to archive service listing");
     }
   };
 
@@ -963,7 +964,7 @@ const ServicesPage = () => {
       setSelectedObjectForDetails(null);
       refetchCustomServices();
     } catch (err) {
-      toast.error("Failed to restore service listing");
+      toast.error(err?.response?.data?.message || err?.message || "Failed to restore service listing");
     }
   };
 
@@ -979,7 +980,7 @@ const ServicesPage = () => {
       setSelectedObjectForDetails(null);
       refetchCustomServices();
     } catch (err) {
-      toast.error("Failed to delete service listing");
+      toast.error(err?.response?.data?.message || err?.message || "Failed to delete service listing");
     }
   };
 

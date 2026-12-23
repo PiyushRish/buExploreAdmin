@@ -28,6 +28,7 @@ import NotificationDraftSection from "../components/NotificationDraftSection.jsx
 import { useNotificationDraft } from "../utils/useNotificationDraft.js";
 import SurpriseEventDetailsModal from "../components/SurpriseEventDetailsModal.jsx";
 import SurpriseEventUploadProgress from "../components/SurpriseEventUploadProgress.jsx";
+import { AdImagePreview } from "../components/AdMediaPreview.jsx";
 import { uploadMultipleFilesDirectToR2 } from "../utils/r2DirectUpload.js";
 
 const SurpriseEventsPage = () => {
@@ -113,6 +114,10 @@ const SurpriseEventsPage = () => {
 
   const handleCreate = async (e) => {
     e.preventDefault();
+    if (formData.endDate && formData.endDate < formData.eventDate) {
+      toast.error("End date cannot be earlier than the event date.");
+      return;
+    }
     setIsPublishing(true);
     setUploadProgress({ phase: "preparing", percent: 0, message: "Preparing event submission…" });
     try {
@@ -175,11 +180,24 @@ const SurpriseEventsPage = () => {
         : createdEvent?.isActive ? "Surprise Event published successfully!" : "Surprise Event saved as paused.");
       setShowAddModal(false);
       resetNotif();
+      setFormData({
+        title: "",
+        description: "",
+        city: "Jhansi",
+        location: "",
+        eventType: "festival",
+        eventDate: "",
+        endDate: "",
+        photos: [],
+        videos: [],
+        entryFee: "Free",
+        organizer: "City Culture Club",
+      });
       setCustomVariables([
         { key: "entryFee", label: "Entry Fee", value: "Free" },
         { key: "organizer", label: "Organizer", value: "City Culture Club" },
       ]);
-      fetchEvents();
+      await fetchEvents();
     } catch (err) {
       const message = err.response?.data?.message || err.message || "The event could not be saved.";
       setUploadProgress({ phase: "error", message });
@@ -199,7 +217,7 @@ const SurpriseEventsPage = () => {
         await softDeleteSurpriseEvent(event._id);
         toast.success("Event moved to trash (soft deleted).");
       }
-      fetchEvents();
+      await fetchEvents();
     } catch (err) {
       toast.error(err?.response?.data?.message || "Action failed");
     }
@@ -241,7 +259,16 @@ const SurpriseEventsPage = () => {
             <RefreshCw size={18} />
           </button>
           <button
-            onClick={() => { setUploadProgress(null); setShowAddModal(true); }}
+            onClick={() => {
+              setUploadProgress(null);
+              setFormData({ title: "", description: "", city: "Jhansi", location: "", eventType: "festival", eventDate: "", endDate: "", photos: [], videos: [], entryFee: "Free", organizer: "City Culture Club" });
+              setCustomVariables([
+                { key: "entryFee", label: "Entry Fee", value: "Free" },
+                { key: "organizer", label: "Organizer", value: "City Culture Club" },
+              ]);
+              resetNotif();
+              setShowAddModal(true);
+            }}
             className="flex items-center gap-2 px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-xl text-sm font-semibold shadow-md transition"
           >
             <Plus size={18} />
@@ -312,9 +339,9 @@ const SurpriseEventsPage = () => {
             >
               <div>
                 <div className="relative h-44 bg-slate-100 overflow-hidden">
-                  {event.photos?.[0]?.url ? (
-                    <img
-                      src={event.photos[0].url}
+                  {event.photos?.length ? (
+                    <AdImagePreview
+                      media={event.photos[0]}
                       alt={event.title}
                       className="w-full h-full object-cover group-hover:scale-102 transition duration-300"
                     />

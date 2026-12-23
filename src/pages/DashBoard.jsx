@@ -1,4 +1,4 @@
-import React, { useState, useContext, useEffect } from "react";
+import React, { useState, useContext, useEffect, useCallback } from "react";
 import {
   MapPin, Bell, User, Users as UsersIcon, Car, Megaphone, MessageSquare, AlertCircle,
   Film, Video, Menu, X, ChevronLeft, LayoutDashboard, Mic,
@@ -55,6 +55,14 @@ const DashBoard = () => {
 
   const { data: userStats } = useUserStatsQuery();
   const [liveUsersCount, setLiveUsersCount] = useState(null);
+  const totalUsers = userStats?.totalUsers ?? userStats?.userCount ?? 0;
+  const onlineUsers = liveUsersCount !== null ? liveUsersCount : (userStats?.onlineUsers ?? userStats?.onlineCount ?? 0);
+
+  const handleNav = useCallback((name) => {
+    setActiveTab(name);
+    setClickedPlaceHandler(null);
+    setSidebarOpen(false);
+  }, [setClickedPlaceHandler]);
 
   useEffect(() => {
     let socket;
@@ -78,6 +86,7 @@ const DashBoard = () => {
     } catch (_e) {
       // fallback to polling userStats
     }
+    return () => socket?.disconnect();
 
   }, []);
 
@@ -89,16 +98,7 @@ const DashBoard = () => {
     };
     window.addEventListener("navigate-tab", handleTabNav);
     return () => window.removeEventListener("navigate-tab", handleTabNav);
-  }, []);
-
-  const totalUsers = userStats?.totalUsers ?? userStats?.userCount ?? 0;
-  const onlineUsers = liveUsersCount !== null ? liveUsersCount : (userStats?.onlineUsers ?? userStats?.onlineCount ?? 0);
-
-  const handleNav = (name) => {
-    setActiveTab(name);
-    setClickedPlaceHandler(null);
-    setSidebarOpen(false); // auto-close mobile drawer on tap
-  };
+  }, [handleNav]);
 
   const SidebarContent = ({ iconOnly = false }) => (
     <>
@@ -230,6 +230,12 @@ const DashBoard = () => {
                 Total Users
               </span>
             </button>
+
+            <div className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-50 border border-emerald-200 rounded-full text-xs" title="Currently online users">
+              <span className="w-2 h-2 rounded-full bg-emerald-500" />
+              <span className="font-black text-emerald-900 tabular-nums">{onlineUsers}</span>
+              <span className="text-[11px] text-emerald-700 font-semibold hidden sm:inline">Online</span>
+            </div>
 
             {/* Admin Badge */}
             <div className="flex items-center gap-2 pl-2 border-l border-slate-200">

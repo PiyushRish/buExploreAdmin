@@ -386,6 +386,7 @@ const PlaceReviews = ({ initialPlace = null, onBackToPlace = null }) => {
   const [placeCategory, setPlaceCategory]         = useState("All");
   const [selectedPlace, setSelectedPlace]         = useState(initialPlace);
   const [reviewSearch, setReviewSearch]           = useState("");
+  const [starFilter, setStarFilter]               = useState("all");
   const [sort, setSort]                           = useState("newest");
   const [page, setPage]                           = useState(1);
   const [showAddModal, setShowAddModal]           = useState(false);
@@ -400,7 +401,7 @@ const PlaceReviews = ({ initialPlace = null, onBackToPlace = null }) => {
     staleTime: 60_000,
   });
 
-  const allPlaces = placesData?.places || [];
+  const allPlaces = useMemo(() => placesData?.places || [], [placesData?.places]);
 
   // Filter places for the left selector sidebar
   const filteredPlaces = useMemo(() => {
@@ -443,7 +444,7 @@ const PlaceReviews = ({ initialPlace = null, onBackToPlace = null }) => {
     staleTime: 20_000,
   });
 
-  const rawReviews = reviewsResponse?.reviews || [];
+  const rawReviews = useMemo(() => reviewsResponse?.reviews || [], [reviewsResponse?.reviews]);
   const totalReviews = reviewsResponse?.total ?? rawReviews.length;
   const totalPages = reviewsResponse?.pages ?? Math.ceil(totalReviews / LIMIT) ?? 1;
 
@@ -478,6 +479,10 @@ const PlaceReviews = ({ initialPlace = null, onBackToPlace = null }) => {
       });
     }
 
+    if (starFilter !== "all") {
+      list = list.filter((review) => Number(review.rating) === Number(starFilter));
+    }
+
     // Sorting
     switch (sort) {
       case "newest":
@@ -494,7 +499,7 @@ const PlaceReviews = ({ initialPlace = null, onBackToPlace = null }) => {
     }
 
     return list;
-  }, [rawReviews, reviewSearch, sort]);
+  }, [rawReviews, reviewSearch, starFilter, sort]);
 
   /* Mutation: Like Review */
   const likeMut = useMutation({
@@ -800,6 +805,19 @@ const PlaceReviews = ({ initialPlace = null, onBackToPlace = null }) => {
                     ))}
                   </select>
                 </div>
+                <label className="flex items-center gap-2 text-xs text-slate-400 font-semibold">
+                  Rating:
+                  <select
+                    value={starFilter}
+                    onChange={(e) => setStarFilter(e.target.value)}
+                    className="bg-white border border-slate-200 rounded-xl text-xs font-bold text-slate-700 py-1.5 px-3 outline-none cursor-pointer hover:border-slate-300"
+                  >
+                    <option value="all">All stars</option>
+                    {[5, 4, 3, 2, 1].map((rating) => (
+                      <option key={rating} value={rating}>{rating} stars</option>
+                    ))}
+                  </select>
+                </label>
               </div>
             </div>
 

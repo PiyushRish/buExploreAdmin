@@ -166,7 +166,7 @@ const Places = ({ onNavigateToReviews }) => {
   const { mutateAsync: addPlace, isPending } = useAddPlaceMutation();
   const { notif, setNotif, sendIfEnabled, resetNotif } = useNotificationDraft("place");
 
-  const allPlaces = data?.places || [];
+  const allPlaces = useMemo(() => data?.places || [], [data?.places]);
 
   // Real-time Overview Statistics across all Destinations
   const placeStats = useMemo(() => {

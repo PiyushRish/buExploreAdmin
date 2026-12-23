@@ -22,6 +22,7 @@ import {
   Eye,
   Lock,
   Unlock,
+  Plus,
 } from "lucide-react";
 import {
   updateSurpriseEvent,
@@ -34,9 +35,29 @@ import SurpriseEventUploadProgress from "./SurpriseEventUploadProgress.jsx";
 import NotificationDraftSection from "./NotificationDraftSection.jsx";
 import { uploadMultipleFilesDirectToR2 } from "../utils/r2DirectUpload.js";
 import { useNotificationDraft } from "../utils/useNotificationDraft.js";
-import { AdVideoPreview } from "./AdMediaPreview.jsx";
+import { AdImagePreview, AdVideoPreview, getMediaUrl } from "./AdMediaPreview.jsx";
 
 const getMediaIdentity = (media) => media?.public_id || media?.key || media?.url || null;
+const toInputDate = (value) => {
+  if (!value) return "";
+  if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "" : date.toISOString().split("T")[0];
+};
+const toEditableVariables = (metadata) => {
+  const pairs = metadata
+    ? Object.entries(metadata).map(([key, value]) => ({
+        key,
+        value: value !== null && typeof value === "object" ? JSON.stringify(value) : String(value ?? ""),
+      }))
+    : [];
+  return pairs.length > 0
+    ? pairs
+    : [
+        { key: "entryFee", value: "Free" },
+        { key: "organizer", value: "City Culture Club" },
+      ];
+};
 
 const SurpriseEventDetailsModal = ({
   event,
@@ -60,34 +81,13 @@ const SurpriseEventDetailsModal = ({
     city: event?.city || "Jhansi",
     location: event?.location || "",
     eventType: event?.eventType || "festival",
-    eventDate: event?.eventDate
-      ? new Date(event.eventDate).toISOString().split("T")[0]
-      : "",
-    endDate: event?.endDate
-      ? new Date(event.endDate).toISOString().split("T")[0]
-      : "",
+    eventDate: toInputDate(event?.eventDate),
+    endDate: toInputDate(event?.endDate),
     isActive: event?.isActive !== undefined ? event.isActive : true,
   });
 
   // Dynamic Key-Value Custom Variables for Event
-  const [customVariables, setCustomVariables] = useState(() => {
-    if (!event?.dynamicMetadata) {
-      return [
-        { key: "entryFee", value: "Free" },
-        { key: "organizer", value: "City Culture Club" },
-      ];
-    }
-    const pairs = Object.entries(event.dynamicMetadata).map(([key, value]) => ({
-      key,
-      value: typeof value === "object" ? JSON.stringify(value) : String(value ?? ""),
-    }));
-    return pairs.length > 0
-      ? pairs
-      : [
-          { key: "entryFee", value: "Free" },
-          { key: "organizer", value: "City Culture Club" },
-        ];
-  });
+  const [customVariables, setCustomVariables] = useState(() => toEditableVariables(event?.dynamicMetadata));
 
   React.useEffect(() => {
     if (!event) return;
@@ -106,29 +106,12 @@ const SurpriseEventDetailsModal = ({
       city: event.city || "Jhansi",
       location: event.location || "",
       eventType: event.eventType || "festival",
-      eventDate: event.eventDate
-        ? new Date(event.eventDate).toISOString().split("T")[0]
-        : "",
-      endDate: event.endDate
-        ? new Date(event.endDate).toISOString().split("T")[0]
-        : "",
+      eventDate: toInputDate(event.eventDate),
+      endDate: toInputDate(event.endDate),
       isActive: event.isActive !== undefined ? event.isActive : true,
     });
 
-    const pairs = event.dynamicMetadata
-      ? Object.entries(event.dynamicMetadata).map(([key, value]) => ({
-          key,
-          value: typeof value === "object" ? JSON.stringify(value) : String(value ?? ""),
-        }))
-      : [];
-    setCustomVariables(
-      pairs.length > 0
-        ? pairs
-        : [
-            { key: "entryFee", value: "Free" },
-            { key: "organizer", value: "City Culture Club" },
-          ]
-    );
+    setCustomVariables(toEditableVariables(event.dynamicMetadata));
     // Same-event refreshes must not overwrite edits or the activation choice.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [event?._id, isOpen, setActivationNotif]);
@@ -154,9 +137,31 @@ const SurpriseEventDetailsModal = ({
   const [removedVideoIds, setRemovedVideoIds] = useState([]);
   const [newPhotos, setNewPhotos] = useState(null);
   const [newVideos, setNewVideos] = useState(null);
+  const resetEditDraft = () => {
+    setEditForm({
+      title: event?.title || "",
+      description: event?.description || "",
+      city: event?.city || "Jhansi",
+      location: event?.location || "",
+      eventType: event?.eventType || "festival",
+      eventDate: toInputDate(event?.eventDate),
+      endDate: toInputDate(event?.endDate),
+      isActive: event?.isActive !== undefined ? event.isActive : true,
+    });
+    setCustomVariables(toEditableVariables(event?.dynamicMetadata));
+    setRemovedPhotoIds([]);
+    setRemovedVideoIds([]);
+    setNewPhotos(null);
+    setNewVideos(null);
+    setUploadProgress(null);
+    setSelectedPhotoIdx(0);
+    setSelectedVideoIdx(0);
+  };
   const hasUnreadyVideos = (event?.videos || []).some((video) =>
     ["queued", "processing", "failed"].includes(video.processingStatus)
   );
+  const currentVideoIdx = Math.min(selectedVideoIdx, Math.max((event?.videos?.length || 1) - 1, 0));
+  const currentPhotoIdx = Math.min(selectedPhotoIdx, Math.max((event?.photos?.length || 1) - 1, 0));
 
   // 1-Click Take Offline (Set to Private) <-> Publish Live Toggle
   const handleToggleActiveStatus = async () => {
@@ -261,6 +266,10 @@ const SurpriseEventDetailsModal = ({
   // Save edit handler
   const handleSaveEdit = async (e) => {
     e.preventDefault();
+    if (editForm.endDate && editForm.endDate < editForm.eventDate) {
+      toast.error("End date cannot be earlier than the event date.");
+      return;
+    }
     setIsSubmitting(true);
     setUploadProgress({ phase: "preparing", percent: 0, message: "Preparing event update…" });
     try {
@@ -296,7 +305,17 @@ const SurpriseEventDetailsModal = ({
       customVariables.forEach((cv) => {
         const cleanKey = (cv.key || "").trim();
         if (cleanKey) {
-          dynamicMetadata[cleanKey] = cv.value;
+          const rawValue = cv.value;
+          if (typeof rawValue === "string" && (rawValue.trim().startsWith("{") || rawValue.trim().startsWith("["))) {
+            try {
+              const parsed = JSON.parse(rawValue);
+              dynamicMetadata[cleanKey] = parsed && typeof parsed === "object" ? parsed : rawValue;
+            } catch {
+              dynamicMetadata[cleanKey] = rawValue;
+            }
+          } else {
+            dynamicMetadata[cleanKey] = rawValue;
+          }
         }
       });
 
@@ -416,14 +435,14 @@ const SurpriseEventDetailsModal = ({
           <div className="flex items-center gap-2 shrink-0">
             {mode === "view" ? (
               <button
-                onClick={() => setMode("edit")}
+                onClick={() => { resetEditDraft(); setMode("edit"); }}
                 className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition"
               >
                 <Edit size={14} /> Edit
               </button>
             ) : (
               <button
-                onClick={() => setMode("view")}
+                onClick={() => { resetEditDraft(); setMode("view"); }}
                 className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition"
               >
                 <Eye size={14} /> Overview
@@ -488,7 +507,7 @@ const SurpriseEventDetailsModal = ({
                             key={i}
                             onClick={() => setSelectedVideoIdx(i)}
                             className={`w-6 h-6 rounded-lg text-xs font-bold transition ${
-                              selectedVideoIdx === i
+                              currentVideoIdx === i
                                 ? "bg-pink-600 text-white"
                                 : "bg-slate-800 text-slate-400 hover:bg-slate-700"
                             }`}
@@ -502,26 +521,26 @@ const SurpriseEventDetailsModal = ({
 
                   {event.videos && event.videos.length > 0 ? (
                     <div className="space-y-2">
-                      {event.videos[selectedVideoIdx]?.processingStatus && event.videos[selectedVideoIdx]?.processingStatus !== "ready" && (
-                        <div className={`rounded-lg px-3 py-2 text-xs font-semibold ${event.videos[selectedVideoIdx]?.processingStatus === "failed" ? "bg-red-50 text-red-700" : "bg-amber-50 text-amber-800"}`}>
-                          {event.videos[selectedVideoIdx]?.processingStatus === "failed"
-                            ? `Processing failed: ${event.videos[selectedVideoIdx]?.processingError || "upload the video again"}`
-                            : `Video ${event.videos[selectedVideoIdx]?.processingStatus}. The event remains paused.`}
+                      {event.videos[currentVideoIdx]?.processingStatus && event.videos[currentVideoIdx]?.processingStatus !== "ready" && (
+                        <div className={`rounded-lg px-3 py-2 text-xs font-semibold ${event.videos[currentVideoIdx]?.processingStatus === "failed" ? "bg-red-50 text-red-700" : "bg-amber-50 text-amber-800"}`}>
+                          {event.videos[currentVideoIdx]?.processingStatus === "failed"
+                            ? `Processing failed: ${event.videos[currentVideoIdx]?.processingError || "upload the video again"}`
+                            : `Video ${event.videos[currentVideoIdx]?.processingStatus}. The event remains paused.`}
                         </div>
                       )}
                       <div className="relative rounded-xl overflow-hidden bg-black aspect-video flex items-center justify-center">
                         <AdVideoPreview
-                          key={event.videos[selectedVideoIdx]?.url}
-                          media={event.videos[selectedVideoIdx]}
+                          key={event.videos[currentVideoIdx]?.url || getMediaIdentity(event.videos[currentVideoIdx])}
+                          media={event.videos[currentVideoIdx]}
                           className="w-full h-full max-h-72 object-contain"
                         />
                       </div>
                       <div className="flex justify-between items-center text-[10px] text-slate-400 pt-1">
                         <span className="truncate max-w-[200px]">
-                          Public ID: {event.videos[selectedVideoIdx]?.public_id}
+                          Public ID: {event.videos[currentVideoIdx]?.public_id || event.videos[currentVideoIdx]?.key}
                         </span>
                         <a
-                          href={event.videos[selectedVideoIdx]?.url}
+                          href={getMediaUrl(event.videos[currentVideoIdx], "video") || undefined}
                           target="_blank"
                           rel="noreferrer"
                           className="text-pink-400 hover:text-pink-300 flex items-center gap-1 font-semibold"
@@ -548,7 +567,7 @@ const SurpriseEventDetailsModal = ({
                     </div>
                     {event.photos && event.photos.length > 1 && (
                       <span className="text-[11px] font-bold text-slate-500">
-                        {selectedPhotoIdx + 1} of {event.photos.length}
+                        {currentPhotoIdx + 1} of {event.photos.length}
                       </span>
                     )}
                   </div>
@@ -556,11 +575,7 @@ const SurpriseEventDetailsModal = ({
                   {event.photos && event.photos.length > 0 ? (
                     <div className="space-y-3">
                       <div className="relative rounded-xl overflow-hidden bg-slate-200 aspect-video flex items-center justify-center">
-                        <img
-                          src={event.photos[selectedPhotoIdx]?.url}
-                          alt="Surprise Event Preview"
-                          className="w-full h-full object-cover"
-                        />
+                        <AdImagePreview media={event.photos[currentPhotoIdx]} alt="Surprise Event Preview" className="w-full h-full object-cover" />
                       </div>
                       <div className="flex gap-2 overflow-x-auto pb-1">
                         {event.photos.map((p, idx) => (
@@ -568,16 +583,12 @@ const SurpriseEventDetailsModal = ({
                             key={idx}
                             onClick={() => setSelectedPhotoIdx(idx)}
                             className={`w-14 h-14 rounded-xl overflow-hidden shrink-0 border-2 transition ${
-                              selectedPhotoIdx === idx
+                              currentPhotoIdx === idx
                                 ? "border-purple-600 ring-2 ring-purple-200"
                                 : "border-transparent opacity-70 hover:opacity-100"
                             }`}
                           >
-                            <img
-                              src={p.url}
-                              alt=""
-                              className="w-full h-full object-cover"
-                            />
+                            <AdImagePreview media={p} alt="" className="w-full h-full object-cover" />
                           </button>
                         ))}
                       </div>
@@ -984,14 +995,10 @@ const SurpriseEventDetailsModal = ({
                   <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-3">
                     {activePhotos.map((photo) => (
                       <div
-                        key={photo.public_id}
+                        key={getMediaIdentity(photo) || `photo-${activePhotos.indexOf(photo)}`}
                         className="relative group rounded-xl overflow-hidden aspect-square border border-slate-200 bg-white"
                       >
-                        <img
-                          src={photo.url}
-                          alt=""
-                          className="w-full h-full object-cover"
-                        />
+                        <AdImagePreview media={photo} alt="" className="w-full h-full object-cover" />
                         <button
                           type="button"
                           onClick={() =>
@@ -1035,7 +1042,7 @@ const SurpriseEventDetailsModal = ({
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     {activeVideos.map((video) => (
                       <div
-                        key={video.public_id}
+                        key={getMediaIdentity(video) || `video-${activeVideos.indexOf(video)}`}
                         className="relative rounded-xl overflow-hidden bg-slate-900 border border-slate-800 p-2 flex flex-col justify-between"
                       >
                         <AdVideoPreview media={video} className="w-full h-24 object-contain rounded-lg bg-black" />
@@ -1082,7 +1089,7 @@ const SurpriseEventDetailsModal = ({
                 <div className="flex justify-end gap-3">
                   <button
                     type="button"
-                    onClick={() => setMode("view")}
+                    onClick={() => { resetEditDraft(); setMode("view"); }}
                     disabled={isSubmitting}
                     className="px-5 py-2.5 rounded-xl border border-slate-200 text-slate-700 font-bold text-sm hover:bg-slate-100 transition disabled:opacity-50"
                   >
