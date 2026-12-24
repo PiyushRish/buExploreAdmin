@@ -392,7 +392,7 @@ const Ads = () => {
   ].filter(Boolean);
   if (selectedAd) {
     const refreshedAd = allAds.find((ad) => ad._id === selectedAd._id) || selectedAd;
-    return <AdDetails ad={refreshedAd} onBack={() => setSelectedAd(null)} />;
+    return <AdDetails ad={refreshedAd} allAds={allAds} onBack={() => setSelectedAd(null)} />;
   }
 
   return (
@@ -459,6 +459,14 @@ const Ads = () => {
                 </div>
               </div>
             ))}
+          </div>
+        )}
+
+        {/* These placements represent one app-wide slot. Activating another pauses the current ad. */}
+        {activeCampaign && (
+          <div className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950" role="status">
+            <p className="font-bold">Single active ad per placement</p>
+            <p className="mt-1 text-xs">App open, top banner, bottom banner, and notification inbox each allow one active ad across all campaigns. Activating another ad in the same placement automatically pauses the current one. Feed native, reel native, and explore grid can have multiple active ads.</p>
           </div>
         )}
 

@@ -17,7 +17,7 @@ import { useState, useCallback } from "react";
 import { sendNotification } from "../api/notification.api";
 import toast from "react-hot-toast";
 
-const INITIAL = { title: "", message: "", send: true };
+const INITIAL = { title: "", message: "", send: true, includeImage: true };
 
 export const useNotificationDraft = (serviceType = "general") => {
   const [notif, setNotif] = useState(INITIAL);
@@ -39,6 +39,7 @@ export const useNotificationDraft = (serviceType = "general") => {
           type: serviceType === "event" || serviceType === "surprise_event" ? "EVENT" : "SERVICE",
           serviceType,
           serviceId: serviceId || undefined,
+          includeImage: notif.includeImage !== false,
           // no userIds = broadcast to all
         });
         toast.success("📢 Broadcast notification sent to all users!");

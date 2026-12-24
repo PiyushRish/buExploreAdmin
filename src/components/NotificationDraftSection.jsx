@@ -191,6 +191,19 @@ const NotificationDraftSection = ({ entityName, serviceType, value, onChange, ac
       {/* When notification is ENABLED */}
       {isEnabled && (
         <div className="space-y-2.5 pt-1">
+          <label className="flex items-center justify-between gap-3 rounded-xl border border-blue-100 bg-white px-3 py-2.5 cursor-pointer">
+            <span>
+              <span className="block text-xs font-bold text-slate-700">Include image in push notification</span>
+              <span className="block text-[10px] text-slate-500">Uses the first uploaded image when one is available</span>
+            </span>
+            <input
+              type="checkbox"
+              checked={value?.includeImage !== false}
+              onChange={(e) => onChange({ ...value, includeImage: e.target.checked })}
+              className="h-4 w-4 accent-indigo-600"
+            />
+          </label>
+
           <div className="flex items-center justify-between text-[10px] text-blue-700 font-semibold bg-blue-100/70 px-2.5 py-1.5 rounded-xl">
             <span>⏱️ Delivery: In-App (Socket + DB) &amp; FCM Push simultaneously</span>
             <span className="text-emerald-700 font-bold">● {activationMode ? "Broadcasts after activation" : "Broadcasts instantly on save"}</span>

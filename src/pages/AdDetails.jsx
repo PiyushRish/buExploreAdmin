@@ -26,10 +26,15 @@ const getVideoProcessingMedia = (content) => {
     .find((media) => ["queued", "processing", "failed"].includes(media?.processingStatus)) || null;
 };
 
-const AdDetails = ({ ad, onBack }) => {
+const SINGLE_ACTIVE_PLACEMENTS = new Set(["app_open", "top_banner", "bottom_banner", "notification_inbox"]);
+
+const AdDetails = ({ ad, onBack, allAds = [] }) => {
   const updateAdMutation = useUpdateAdMutation();
   const deleteAdMutation = useDeleteAdMutation();
   const [isUploadingR2, setIsUploadingR2] = useState(false);
+  const otherActiveAds = SINGLE_ACTIVE_PLACEMENTS.has(ad.placement)
+    ? allAds.filter((candidate) => candidate._id !== ad._id && candidate.placement === ad.placement && candidate.status === "active")
+    : [];
 
   const statsQuery = useQuery({
     queryKey: ["adStats", ad._id],
@@ -46,7 +51,7 @@ const AdDetails = ({ ad, onBack }) => {
   });
 
   const statsData = statsQuery.data;
-  const stats = statsData?.stats || { impressions: ad.impressions || 0, clicks: ad.clicks || 0, ctr: "0.0" };
+  const stats = statsData?.performance?.allTime || { impressions: ad.impressions || 0, clicks: ad.clicks || 0, ctr: "0.00%" };
 
   const [adForm, setAdForm] = useState({
     status: ad.status || "draft",
@@ -127,6 +132,14 @@ const AdDetails = ({ ad, onBack }) => {
     if (hasError) {
       toast.error("Please fix errors before saving.");
       return;
+    }
+
+    if (adForm.status === "active" && otherActiveAds.length > 0) {
+      const activeNames = otherActiveAds.map((candidate) => `• ${displayText(candidate.name || candidate.content?.headline, "Untitled ad")}`).join("\n");
+      const confirmed = window.confirm(
+        `Other ${formatLabel(ad.placement)} ads are currently active:\n\n${activeNames}\n\nActivating this ad will pause ${otherActiveAds.length === 1 ? "that ad" : "those ads"}. Continue?`
+      );
+      if (!confirmed) return;
     }
 
     try {
@@ -255,7 +268,7 @@ const AdDetails = ({ ad, onBack }) => {
 
           <div className="bg-white p-5 rounded-2xl border shadow-sm">
             <span className="text-[10px] font-extrabold text-gray-400 uppercase tracking-widest block">Click-Through Rate (CTR)</span>
-            <div className="text-3xl font-black text-purple-600 mt-1">{stats.ctr || "0.0"}%</div>
+            <div className="text-3xl font-black text-purple-600 mt-1">{stats.ctr || "0.00%"}</div>
           </div>
         </div>
         {statsQuery.isError && (
@@ -352,6 +365,13 @@ const AdDetails = ({ ad, onBack }) => {
                   {STATUS_OPTIONS.map((opt) => <option key={opt} value={opt}>{opt}</option>)}
                 </select>
               </FormField>
+              {adForm.status === "active" && otherActiveAds.length > 0 && (
+                <div role="status" className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-950">
+                  <p className="font-bold">Other ads are currently active in this placement</p>
+                  <ul className="mt-1 list-inside list-disc">{otherActiveAds.map((candidate) => <li key={candidate._id}>{displayText(candidate.name || candidate.content?.headline, "Untitled ad")}</li>)}</ul>
+                  <p className="mt-1">Saving this ad as active will pause these ads. You’ll be asked to confirm before it is saved.</p>
+                </div>
+              )}
 
               <FormField label="Headline" required error={fieldErrors.headline?.error} touched={touched.headline} valid={touched.headline && !fieldErrors.headline}>
                 <input name="headline" value={adForm.headline} onChange={handleChange} onBlur={handleBlur} className="w-full p-2.5 rounded-xl text-sm" placeholder="Ad Headline" />

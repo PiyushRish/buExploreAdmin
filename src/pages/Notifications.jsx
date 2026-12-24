@@ -62,6 +62,7 @@ const Notifications = () => {
   const [type, setType] = useState("GENERAL");
   const [serviceType, setServiceType] = useState("general");
   const [serviceId, setServiceId] = useState("");
+  const [includeImage, setIncludeImage] = useState(true);
   // Future: offer bar
   // const [isOffer, setIsOffer] = useState(false);
 
@@ -83,6 +84,7 @@ const Notifications = () => {
       setType("GENERAL");
       setServiceType("general");
       setServiceId("");
+      setIncludeImage(true);
     },
     onError: () => toast.error("Failed to send notification"),
   });
@@ -108,6 +110,7 @@ const Notifications = () => {
       type,
       serviceType,
       ...(serviceId.trim() && { serviceId: serviceId.trim() }),
+      includeImage,
     };
     sendMutation.mutate(payload);
   };
@@ -239,6 +242,19 @@ const Notifications = () => {
               />
             </div>
 
+            <label className="flex items-center justify-between gap-3 rounded-xl border border-gray-200 bg-gray-50 px-3 py-2.5 cursor-pointer">
+              <span>
+                <span className="block text-xs font-bold text-gray-700">Include image in push notification</span>
+                <span className="block text-[10px] text-gray-500">Uses the linked service image when available</span>
+              </span>
+              <input
+                type="checkbox"
+                checked={includeImage}
+                onChange={(e) => setIncludeImage(e.target.checked)}
+                className="h-4 w-4 accent-blue-600"
+              />
+            </label>
+
             {/* Future: Offer bar toggle */}
             {/* <div className="flex items-center gap-2 opacity-40 cursor-not-allowed">
               <input type="checkbox" disabled id="isOffer" />
@@ -327,14 +343,40 @@ const Notifications = () => {
                           <Globe size={9} /> Broadcast
                         </span>
                       )}
-                      {/* FCM Push delivery badge — always shown since backend fires FCM for every notification */}
-                      <span className="flex items-center gap-1 bg-orange-50 text-orange-500 text-[10px] font-bold px-2 py-0.5 rounded-md">
-                        <Smartphone size={9} /> FCM Push
-                      </span>
+                      {(() => {
+                        const delivery = n.fcmDelivery || { status: "unknown" };
+                        const labels = {
+                          pending: "Checking push delivery",
+                          unknown: "No push history",
+                          sent: "Push sent",
+                          partial: "Some pushes failed",
+                          failed: "Push failed",
+                          skipped: "Push not sent",
+                        };
+                        const colors = {
+                          pending: "bg-gray-100 text-gray-600",
+                          unknown: "bg-gray-100 text-gray-500",
+                          sent: "bg-green-50 text-green-700",
+                          partial: "bg-amber-50 text-amber-700",
+                          failed: "bg-red-50 text-red-700",
+                          skipped: "bg-amber-50 text-amber-700",
+                        };
+                        return (
+                          <span className={`flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-md ${colors[delivery.status] || colors.pending}`}>
+                            <Smartphone size={9} /> {labels[delivery.status] || labels.pending}
+                            {delivery.status === "partial" && ` (${delivery.failureCount || 0})`}
+                          </span>
+                        );
+                      })()}
                     </div>
 
                     {/* Message */}
                     <p className="text-sm text-gray-600 leading-relaxed">{n.message}</p>
+                    {n.fcmDelivery?.reason && n.fcmDelivery.status !== "sent" && (
+                      <div role="status" className={`mt-2 rounded-lg border px-3 py-2 text-xs leading-relaxed ${n.fcmDelivery.status === "failed" || n.fcmDelivery.status === "partial" ? "border-amber-200 bg-amber-50 text-amber-950" : "border-gray-200 bg-gray-50 text-gray-700"}`}>
+                        <span className="font-bold">Push update: </span>{n.fcmDelivery.reason}
+                      </div>
+                    )}
 
                     {/* Meta row */}
                     <div className="flex flex-wrap items-center gap-3 pt-0.5">
